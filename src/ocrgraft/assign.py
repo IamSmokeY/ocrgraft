@@ -9,6 +9,8 @@ answer gets one score, counted in letters:
 Doubtful lines are then taken out and placed again. A line may take text from others, which are placed again in turn,
 and it may be cut into pieces that get separate stretches of text. A change is kept only if the page scores better.
 """
+
+import itertools
 import math
 from bisect import bisect_left, bisect_right
 from collections import deque
@@ -35,7 +37,8 @@ class Weights(BaseModel):
     least: float = 0.6  # a piece that fits worse than this counts against the page
     order: float = 1.0  # steps within a block
     blocks: float = 0.5  # steps between blocks: fields and cells may be listed in another order than they are printed
-    taken: float = 0.6  # letters, for a word put where something else was clearly read; double if that is another word of the text
+    # letters, for a word put where something else was clearly read; double if that is another word of the text
+    taken: float = 0.6
     crossing: float = 0.5  # letters, for each block border inside one piece
     broken: float = 0.3  # letters, for each line break of the text inside one piece
     cut: float = 0.5  # letters, for cutting a line in two
@@ -47,7 +50,19 @@ class Weights(BaseModel):
 ALIKE = 0.7  # reading against text, for a match to be considered
 BLANK = 0.6  # likeness assumed for ink that was never read
 SHORT = 3  # letters: readings this short are compared by shape too
-SHAPES = {ord(ch): shape for shape, group in {"1": "li|!][/\\j", "0": "oqd", "5": "$s", "2": "z", "8": "b&", "9": "g", "-": "~_—–・·•"}.items() for ch in group}
+SHAPES = {
+    ord(ch): shape
+    for shape, group in {
+        "1": "li|!][/\\j",
+        "0": "oqd",
+        "5": "$s",
+        "2": "z",
+        "8": "b&",
+        "9": "g",
+        "-": "~_—–・·•",
+    }.items()
+    for ch in group
+}
 """Letters and signs that short readings mix up."""
 FILL = 0.4  # likeness that will do for text missing right where a line is
 RUN = 6  # words in a stretch of text looked up for a piece
@@ -61,15 +76,24 @@ LOOKUPS = 4_000_000  # comparisons of a reading with a stretch of text
 
 
 class _Score:
-    def __init__(self, strings: list[str], lines: list[Line], text: "_Text", pitch: float, size: float, weights: Weights) -> None:
-        self.strings, self.lines, self.text, self.pitch, self.size, self.weights = strings, lines, text, pitch, max(size, 1.0), weights
+    def __init__(
+        self, strings: list[str], lines: list[Line], text: "_Text", pitch: float, size: float, weights: Weights
+    ) -> None:
+        self.strings, self.lines, self.text, self.pitch, self.size, self.weights = (
+            strings,
+            lines,
+            text,
+            pitch,
+            max(size, 1.0),
+            weights,
+        )
         self.gains: dict[Piece, float] = {}
         self.on_others: dict[Piece, int] = {}
         self.steps: dict[tuple[Piece, Piece], float] = {}
         self.boxes: dict[tuple[int, int, int], tuple[float, float, float, float]] = {}
         self.parts: dict[int, list[str]] = {}
         self.breaks = sorted(text.breaks)
-        self.vocabulary = {text.chars[lo:hi] for lo, hi in zip(text.starts, text.starts[1:])}
+        self.vocabulary = {text.chars[lo:hi] for lo, hi in zip(text.starts, text.starts[1:], strict=False)}
 
     def words(self, i: int) -> list[str]:
         """The reading of a line, word by word, folded like the text."""
@@ -105,7 +129,11 @@ class _Score:
             alike = self.alike(read, run) if read else BLANK
             known, taken = self._read_words(read, run, piece) if read else (0.5, 0)
             crossed = text.block[text.owner[hi - 1]] - text.block[text.owner[lo]]
-            self.gains[piece] = len(run) * (w.letters * alike + w.width * math.exp(-misfit) - w.least) + w.word * known - w.crossing * crossed
+            self.gains[piece] = (
+                len(run) * (w.letters * alike + w.width * math.exp(-misfit) - w.least)
+                + w.word * known
+                - w.crossing * crossed
+            )
             self.on_others[piece] = taken
             self.gains[piece] -= w.broken * (bisect_left(self.breaks, hi) - bisect_right(self.breaks, lo))
             self.gains[piece] -= w.cut / 2 * ((a > 0) + (b < len(self.lines[i].words)))
@@ -119,7 +147,7 @@ class _Score:
         return alike
 
     def _read_words(self, read: str, run: str, piece: Piece) -> tuple[int, int]:
-        """How many words of the text were, for the better half, read, and how many lie on something else that was read."""
+        """How many words of the text were, for the better half, read, and how many lie on something else read."""
         i, a, b, lo, _ = piece
         text = self.text
         seen: dict[int, int] = {}
@@ -139,7 +167,11 @@ class _Score:
                 owner += [part] * len(part)
             for w, spots in under.items():
                 word, found = text.chars[text.starts[w] : text.starts[w + 1]], read[min(spots) : max(spots) + 1]
-                if seen.get(w) or len(found) < 2 or Levenshtein.normalized_similarity(word.translate(SHAPES), found.translate(SHAPES)) > 0.2:
+                if (
+                    seen.get(w)
+                    or len(found) < 2
+                    or Levenshtein.normalized_similarity(word.translate(SHAPES), found.translate(SHAPES)) > 0.2
+                ):
                     continue
                 whole = owner[min(spots)]
                 taken += 2 if len(whole) > 1 and whole in self.vocabulary and whole not in run else 1
@@ -174,10 +206,10 @@ class _Score:
         return cost * (self.weights.order if same else self.weights.blocks)
 
     def total(self, pieces: list[Piece]) -> float:
-        return sum(map(self.gain, pieces)) - sum(self.step(p, q) for p, q in zip(pieces, pieces[1:]))
+        return sum(map(self.gain, pieces)) - sum(self.step(p, q) for p, q in itertools.pairwise(pieces))
 
     def charge(self, pieces: list[Piece]) -> float:
-        """For words on top of other writing. Readings are often wrong, so this only decides between places for a word."""
+        """For words on top of other writing. Readings are often wrong, so this only picks between places for a word."""
         for p in pieces:
             self.gain(p)
         return self.weights.taken * sum(self.on_others[p] for p in pieces)
@@ -228,7 +260,9 @@ def _look_up(score: _Score, asked: list[int]) -> dict[int, list[Piece]]:
                         wanted.setdefault("".join(parts[a:b]), []).append((i, a, b))
     found: dict[int, list[Piece]] = {i: [] for i in asked}
     left = LOOKUPS
-    for read, users in sorted(wanted.items(), key=lambda item: -max(b - a == len(score.lines[i].words) for i, a, b in item[1])):
+    for read, users in sorted(
+        wanted.items(), key=lambda item: -max(b - a == len(score.lines[i].words) for i, a, b in item[1])
+    ):
         if not read:
             continue
         first, last = np.searchsorted(sizes, [ALIKE * len(read), len(read) / ALIKE + 1e-9])
@@ -238,7 +272,9 @@ def _look_up(score: _Score, asked: list[int]) -> dict[int, list[Piece]]:
             break
         places = []
         if near:
-            alike = cdist([read], near, scorer=Levenshtein.normalized_similarity, score_cutoff=ALIKE, dtype=np.float32)[0]
+            alike = cdist([read], near, scorer=Levenshtein.normalized_similarity, score_cutoff=ALIKE, dtype=np.float32)[
+                0
+            ]
             for k in np.argsort(-alike, kind="stable"):
                 if alike[k] < ALIKE or len(places) >= COPIES:
                     break
@@ -260,8 +296,16 @@ def _long_runs(score: _Score, i: int, read: str) -> list[Piece]:
         spans += [(text.starts[u], int(ends[k])) for k in (v - 1, v) if u + RUN <= k < len(ends)]
     if not spans:
         return []
-    alike = cdist([read], [text.chars[lo:hi] for lo, hi in spans], scorer=Levenshtein.normalized_similarity, score_cutoff=ALIKE, dtype=np.float32)[0]
-    return [(i, 0, len(score.lines[i].words), *spans[k]) for k in np.argsort(-alike, kind="stable")[:4] if alike[k] >= ALIKE]
+    alike = cdist(
+        [read],
+        [text.chars[lo:hi] for lo, hi in spans],
+        scorer=Levenshtein.normalized_similarity,
+        score_cutoff=ALIKE,
+        dtype=np.float32,
+    )[0]
+    return [
+        (i, 0, len(score.lines[i].words), *spans[k]) for k in np.argsort(-alike, kind="stable")[:4] if alike[k] >= ALIKE
+    ]
 
 
 class _Page:
@@ -281,15 +325,19 @@ class _Page:
             k += 1
         return out
 
-    def _place(self, i: int, pieces: list[Piece], more: list[Piece], locked: list[Span] | None, only: bool = False) -> tuple[list[Piece], list[Piece]]:
-        """The best pieces for line i next to the given ones, and which of those must go. `locked` is text not to be taken, `only` limits the choice to `more`."""
+    def _place(
+        self, i: int, pieces: list[Piece], more: list[Piece], locked: list[Span] | None, only: bool = False
+    ) -> tuple[list[Piece], list[Piece]]:
+        """The best pieces for line i next to the given ones, and which of those must go. `locked` is text not to be
+        taken, `only` limits the choice to `more`.
+        """
         score = self.score
         count = len(score.lines[i].words)
         best: list[tuple[float, list[Piece], list[Piece]]] = [(0.0, [], []) for _ in range(count + 1)]
         by_end: dict[int, list[tuple[float, Piece, list[Piece]]]] = {}
         for place in dict.fromkeys(more if only else self.places.get(i, []) + more):
             self.effort += 1
-            _, a, b, lo, hi = place
+            _, _a, b, lo, hi = place
             gone = self._clashes(pieces, lo, hi)
             if gone and (locked is None or any(lo < end and start < hi for start, end in locked)):
                 continue
@@ -297,7 +345,9 @@ class _Page:
             before = next((p for p in reversed(pieces[max(k - 4, 0) : k]) if p not in gone), None)
             after = next((p for p in pieces[k : k + len(gone) + 1] if p not in gone), None)
             # What is taken from others is not all lost: they may find another place.
-            value = score.gain(place) - score.detour(before, place, after) - 0.5 * sum(max(score.gain(p), 0) for p in gone)
+            value = (
+                score.gain(place) - score.detour(before, place, after) - 0.5 * sum(max(score.gain(p), 0) for p in gone)
+            )
             if value > 0:
                 value = max(value - score.charge([place]), 0.01)
                 by_end.setdefault(b, []).append((value, place, gone))
@@ -309,17 +359,19 @@ class _Page:
                     base, taken, out = 0.0, [], []
                 total = base + value
                 if total > best[b][0]:
-                    best[b] = (total, taken + [place], out + [p for p in gone if p not in out])
+                    best[b] = (total, [*taken, place], out + [p for p in gone if p not in out])
         return _merge(best[count][1]), best[count][2]
 
     def _holes(self, pieces: list[Piece], freed: list[Span] | None = None) -> list[tuple[Piece, Piece]]:
         """Neighbours with a few words left out between them, or only those where text was set free."""
         self.effort += len(pieces) // 20
         out = []
-        for p, q in zip(pieces, pieces[1:]):
-            if p[4] < q[3] and p[4] in self.edges and q[3] in self.edges and self.edges[q[3]] - self.edges[p[4]] <= RUN:
-                if freed is None or any(p[4] < hi and lo < q[3] for lo, hi in freed):
-                    out.append((p, q))
+        for p, q in itertools.pairwise(pieces):
+            near = (
+                p[4] < q[3] and p[4] in self.edges and q[3] in self.edges and self.edges[q[3]] - self.edges[p[4]] <= RUN
+            )
+            if near and (freed is None or any(p[4] < hi and lo < q[3] for lo, hi in freed)):
+                out.append((p, q))
         return out
 
     def _missing_here(self, i: int, holes: list[tuple[Piece, Piece]]) -> list[Piece]:
@@ -360,7 +412,9 @@ class _Page:
                 pieces = sorted([p for p in pieces if p not in gone] + mine, key=_start)
                 locked += [(p[3], p[4]) for p in mine]
                 for p in gone:
-                    queue.append((p[0], [q for q in self.pieces if q[0] == p[0] and q not in gone] + self._trimmed(p, locked)))
+                    queue.append(
+                        (p[0], [q for q in self.pieces if q[0] == p[0] and q not in gone] + self._trimmed(p, locked))
+                    )
             else:
                 pieces = self._refill(self._rejoin(pieces, seen), seen, fixed)
                 outcomes.append((self.score.total(pieces), pieces))
@@ -428,7 +482,9 @@ class _Page:
         return all(k in letters for p in gone for k in range(p[3], p[4]))
 
     def _rejoin(self, pieces: list[Piece], lines: set[int]) -> list[Piece]:
-        """Close holes inside a line where as much was read as is missing from the text: those words were misread, not absent."""
+        """Close holes inside a line where as much was read as is missing from the text: those words were misread, not
+        absent.
+        """
         out: list[Piece] = []
         occupied = {(i, j) for i, a, b, _, _ in pieces if i in lines for j in range(a, b)}
         for q in pieces:
@@ -444,7 +500,11 @@ class _Page:
     def _refill(self, pieces: list[Piece], moved: set[int], fixed: set[int]) -> list[Piece]:
         """Offer text that the change set free to the unused lines."""
         taken = [(p[3], p[4]) for p in self.pieces if p[0] in moved]
-        freed = [span for span in taken if sum(min(p[4], span[1]) - max(p[3], span[0]) for p in self._clashes(pieces, *span)) < span[1] - span[0]]
+        freed = [
+            span
+            for span in taken
+            if sum(min(p[4], span[1]) - max(p[3], span[0]) for p in self._clashes(pieces, *span)) < span[1] - span[0]
+        ]
         if not freed:
             return pieces
         used, holes = {p[0] for p in pieces}, self._holes(pieces, freed)
@@ -472,11 +532,32 @@ class _Page:
         return out
 
 
-def assign(strings: list[str], lines: list[Line], spans: list[Span | None], text: "_Text", pitch: float, size: float, weights: Weights | None = None) -> None:
+def assign(
+    strings: list[str],
+    lines: list[Line],
+    spans: list[Span | None],
+    text: "_Text",
+    pitch: float,
+    size: float,
+    weights: Weights | None = None,
+) -> None:
     """Improve the match between lines and text in place. A line that is cut up is replaced by its pieces."""
     score = _Score(strings, lines, text, pitch, size, weights or Weights())
     # Formulas standing alone and lines running up or down are left as they are.
-    fixed = {i for i, span in enumerate(spans) if lines[i].angle or (span and (span[0] >= span[1] or any(text.tokens[w].formula == "display" for w in range(text.owner[span[0]], text.owner[span[1] - 1] + 1))))}
+    fixed = {
+        i
+        for i, span in enumerate(spans)
+        if lines[i].angle
+        or (
+            span
+            and (
+                span[0] >= span[1]
+                or any(
+                    text.tokens[w].formula == "display" for w in range(text.owner[span[0]], text.owner[span[1] - 1] + 1)
+                )
+            )
+        )
+    }
     start = sorted((score.whole(i, span) for i, span in enumerate(spans) if span and span[0] < span[1]), key=_start)
 
     def doubtful(pieces: list[Piece]) -> list[int]:
@@ -520,7 +601,9 @@ def assign(strings: list[str], lines: list[Line], spans: list[Span | None], text
     _write_back(page.pieces, score, strings, lines, spans, text)
 
 
-def _write_back(pieces: list[Piece], score: _Score, strings: list[str], lines: list[Line], spans: list, text: "_Text") -> None:
+def _write_back(
+    pieces: list[Piece], score: _Score, strings: list[str], lines: list[Line], spans: list, text: "_Text"
+) -> None:
     kept = {i for i, span in enumerate(spans) if span and span[0] >= span[1]}
     by_line: dict[int, list[Piece]] = {}
     for piece in pieces:
@@ -535,7 +618,12 @@ def _write_back(pieces: list[Piece], score: _Score, strings: list[str], lines: l
         for n, (_, a, b, lo, hi) in enumerate(mine):
             at = i
             if not whole:
-                part = Line(words=line.words[a:b], box=Box.around([w.box for w in line.words[a:b]]), angle=line.angle, tilt=line.tilt)
+                part = Line(
+                    words=line.words[a:b],
+                    box=Box.around([w.box for w in line.words[a:b]]),
+                    angle=line.angle,
+                    tilt=line.tilt,
+                )
                 if n:
                     at = len(lines)
                     lines.append(part), strings.append("".join(parts[a:b])), spans.append(None)
@@ -545,7 +633,14 @@ def _write_back(pieces: list[Piece], score: _Score, strings: list[str], lines: l
             text.claim(at, (lo, hi))
         rest = _unused(mine, len(line.words)) if not whole else []
         for a, b in rest:
-            lines.append(Line(words=line.words[a:b], box=Box.around([w.box for w in line.words[a:b]]), angle=line.angle, tilt=line.tilt))
+            lines.append(
+                Line(
+                    words=line.words[a:b],
+                    box=Box.around([w.box for w in line.words[a:b]]),
+                    angle=line.angle,
+                    tilt=line.tilt,
+                )
+            )
             strings.append("".join(parts[a:b])), spans.append(None)
 
 

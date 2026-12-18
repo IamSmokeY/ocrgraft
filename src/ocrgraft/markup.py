@@ -1,4 +1,5 @@
 """Turn OCR model output (Markdown, HTML tables, LaTeX) into the words printed on the page."""
+
 import html
 import re
 from typing import Literal
@@ -37,7 +38,8 @@ _RULES: list[tuple[re.Pattern[str], str]] = [
 _SUPERSCRIPT = str.maketrans("0123456789+-n", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ")
 _SUBSCRIPT = str.maketrans("0123456789+-", "₀₁₂₃₄₅₆₇₈₉₊₋")
 _HOLE = 0xE000  # private-use characters stand in for formulas while the markup is stripped
-_LOOP_UNIT, _LOOP_TIMES, _LOOP_LENGTH = 300, 20, 200  # longest repeated part, fewest repeats, shortest loop, in characters
+# Longest repeated part, fewest repeats and shortest loop, in characters.
+_LOOP_UNIT, _LOOP_TIMES, _LOOP_LENGTH = 300, 20, 200
 _MAX_FORMULAS = 0xF8FF - _HOLE
 
 
@@ -97,7 +99,7 @@ def parse(text: str) -> list[Block]:
         block = []
         previous = 0
         for match in re.finditer(r"\S+", part):
-            new_line = "\n" in part[previous:match.start()]
+            new_line = "\n" in part[previous : match.start()]
             previous = match.end()
             word = match.group()
             for piece in holes.split(word):

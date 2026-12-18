@@ -1,4 +1,5 @@
 """The box finder works beside the reader, and the result is the same as one after the other."""
+
 import threading
 
 import pytest

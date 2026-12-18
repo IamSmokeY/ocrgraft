@@ -1,8 +1,9 @@
 """Download the benchmark pages into bench/data: uv run python bench/data.py [handwriting receipts tables]
 
-Every page becomes NAME.jpg and NAME.json, which holds the page's text in reading order and each labelled word with its box:
-{"text": "...", "words": [["word", [x0, y0, x1, y1]], ...]}
+Every page becomes NAME.jpg and NAME.json, which holds the page's text in reading order and each labelled word with
+its box: {"text": "...", "words": [["word", [x0, y0, x1, y1]], ...]}
 """
+
 import html
 import io
 import json
@@ -66,14 +67,16 @@ def remote_zip(client: httpx.Client, url: str) -> zipfile.ZipFile:
 
 
 def bounds(points) -> tuple[float, float, float, float]:
-    xs, ys = zip(*points)
+    xs, ys = zip(*points, strict=False)
     return min(xs), min(ys), max(xs), max(ys)
 
 
 def save(name: str, page: str, image: bytes, text: str, words: list[Labelled]) -> None:
     folder = DATA / name
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{page}.json").write_text(json.dumps({"text": text, "words": words}, ensure_ascii=False), encoding="utf-8")
+    (folder / f"{page}.json").write_text(
+        json.dumps({"text": text, "words": words}, ensure_ascii=False), encoding="utf-8"
+    )
     (folder / f"{page}.jpg").write_bytes(image)
 
 
@@ -98,7 +101,9 @@ def handwriting(client: httpx.Client) -> None:
             # %math%, %SC% and similar mark writing without a plain transcription.
             if item["text"].strip() and not re.fullmatch(r"%.*%", item["text"]):
                 ring = item["polygon"]
-                lines[item["line_idx"]].append((item["text"], bounds([(ring[f"x{i}"], ring[f"y{i}"]) for i in range(4)])))
+                lines[item["line_idx"]].append(
+                    (item["text"], bounds([(ring[f"x{i}"], ring[f"y{i}"]) for i in range(4)]))
+                )
         rows = [row for _, words in sorted(lines.items()) for row in written_lines(words)]
         text = "\n".join(" ".join(t for t, _ in row) for row in rows)
         save("handwriting", page, archive.read(files[f"{page}.jpg"]), text, [w for row in rows for w in row])
@@ -130,7 +135,9 @@ def receipts(client: httpx.Client) -> None:
         for group in json.loads(item["row"]["ground_truth"])["valid_line"]:
             for word in group["words"]:
                 quad = word["quad"]
-                rows[word["row_id"]].append((word["text"], bounds([(quad[f"x{i}"], quad[f"y{i}"]) for i in range(1, 5)])))
+                rows[word["row_id"]].append(
+                    (word["text"], bounds([(quad[f"x{i}"], quad[f"y{i}"]) for i in range(1, 5)]))
+                )
         ordered = sorted(rows.values(), key=lambda row: median(b[1] for _, b in row))
         words = [word for row in ordered for word in sorted(row, key=lambda w: w[1][0])]
         image = client.get(item["row"]["image"]["src"]).raise_for_status().content
@@ -138,12 +145,14 @@ def receipts(client: httpx.Client) -> None:
 
 
 def tables(client: httpx.Client) -> None:
-    """TabRecSet: photographed tables (CC BY-SA 4.0). People typed the cells; a machine boxed the printed lines in them."""
+    """TabRecSet: photographed tables (CC BY-SA 4.0). People typed the cells; a machine boxed their printed lines."""
     pages, boxes = remote_zip(client, TABRECSET), remote_zip(client, TABRECSET_LINES)
     top = "TabRecSet (CurveTabSet)/"
     for page in PAGES["tables"]:
         cells = json.loads(pages.read(f"{top}TSR_TCR_annotation/english/{page}.json"))["shapes"]
-        lines = [(cell_label(s)[4], bounds(s["points"])) for s in json.loads(boxes.read(f"english/{page}.json"))["shapes"]]
+        lines = [
+            (cell_label(s)[4], bounds(s["points"])) for s in json.loads(boxes.read(f"english/{page}.json"))["shapes"]
+        ]
         text, words = labelled_tables(cells, lines)
         save("tables", page, pages.read(f"{top}image/english_all-line/{page}.jpg"), text, words)
 
@@ -169,7 +178,11 @@ def labelled_tables(cells: list[dict], lines: list[Labelled]) -> tuple[str, list
             parts.append("<tr>")
             for shape in sorted(rows[row], key=lambda s: cell_label(s)[1]):
                 _, _, down, across, text = cell_label(shape)
-                held = [line for line in lines if inside(((line[1][0] + line[1][2]) / 2, (line[1][1] + line[1][3]) / 2), shape["points"])]
+                held = [
+                    line
+                    for line in lines
+                    if inside(((line[1][0] + line[1][2]) / 2, (line[1][1] + line[1][3]) / 2), shape["points"])
+                ]
                 # "##" marks letters the annotator could not read.
                 shared = [line for line in share_text(text, reading_order(held)) if "##" not in line[0]]
                 span = "".join(f' {name}="{n}"' for name, n in (("rowspan", down), ("colspan", across)) if n > 1)
@@ -183,7 +196,7 @@ def labelled_tables(cells: list[dict], lines: list[Labelled]) -> tuple[str, list
 def inside(point: tuple[float, float], ring: list[list[float]]) -> bool:
     x, y = point
     hit = False
-    for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+    for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1], strict=False):
         if (y0 > y) != (y1 > y) and x < (x1 - x0) * (y - y0) / (y1 - y0) + x0:
             hit = not hit
     return hit
@@ -201,7 +214,10 @@ def reading_order(lines: list[Labelled]) -> list[Labelled]:
 
 
 def share_text(text: str, lines: list[Labelled]) -> list[Labelled]:
-    """Divide the typed words of a cell among its printed lines. Nothing if the machine's reading differs too much to tell."""
+    """Divide the typed words of a cell among its printed lines.
+
+    Nothing if the machine's reading differs too much to tell.
+    """
 
     def letters(word: str) -> list[str]:
         return [c.casefold() for c in word if c.isalnum()]
@@ -221,7 +237,7 @@ def share_text(text: str, lines: list[Labelled]) -> list[Labelled]:
         if n in votes:
             at = max(at, votes[n].index(max(votes[n])))
         shares[at].append(word)
-    return [(" ".join(words), box) for words, (_, box) in zip(shares, lines) if words]
+    return [(" ".join(words), box) for words, (_, box) in zip(shares, lines, strict=False) if words]
 
 
 SETS = {"handwriting": handwriting, "receipts": receipts, "tables": tables}

@@ -1,4 +1,5 @@
 """Make a fake two-column scan (slightly skewed and noisy) plus the clean text an AI OCR model would return."""
+
 import random
 from pathlib import Path
 
@@ -6,8 +7,22 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FONT = "/System/Library/Fonts/Supplemental/Times New Roman.ttf"
 TITLE = "Quarterly Report on River Levels"
-LEFT = ["The survey team measured the", "river at 14 stations between", "March and June 2026. Levels", "rose by 3.75 metres near the", "old bridge, which was closed", "to traffic for nine days."]
-RIGHT = ["Repairs cost $48,200 in total.", "Dr. Amélie Novák led the", "inspection and found no", "structural damage. A second", "visit is planned for October,", "subject to funding."]
+LEFT = [
+    "The survey team measured the",
+    "river at 14 stations between",
+    "March and June 2026. Levels",
+    "rose by 3.75 metres near the",
+    "old bridge, which was closed",
+    "to traffic for nine days.",
+]
+RIGHT = [
+    "Repairs cost $48,200 in total.",
+    "Dr. Amélie Novák led the",
+    "inspection and found no",
+    "structural damage. A second",
+    "visit is planned for October,",
+    "subject to funding.",
+]
 
 
 def _font(size: int) -> ImageFont.FreeTypeFont:
@@ -42,4 +57,3 @@ def make(skew: float = 0.4) -> tuple[Image.Image, str]:
     for _ in range(9000):
         px[rnd.randrange(img.width), rnd.randrange(img.height)] = rnd.randrange(90, 220)
     return img.convert("RGB"), f"# {TITLE}\n\n{' '.join(LEFT)}\n\n{' '.join(RIGHT)}\n"
-

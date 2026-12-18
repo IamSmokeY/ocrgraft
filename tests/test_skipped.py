@@ -1,4 +1,5 @@
 """What happens when the OCR model leaves writing out."""
+
 from PIL import Image, ImageDraw
 
 from ocrgraft import Box, Line, Word, graft_image
@@ -26,7 +27,12 @@ def page(lines):
 def test_skipped_line_is_filled_in_and_marked():
     lines = [line("COVINGTON BURLING", 20), line("Date December", 100)]
     result = graft_image(page(lines), "Date December", lambda image: lines)
-    assert [(w.text, w.filled) for w in result.words] == [("Date", False), ("December", False), ("COVINGTON", True), ("BURLING", True)]
+    assert [(w.text, w.filled) for w in result.words] == [
+        ("Date", False),
+        ("December", False),
+        ("COVINGTON", True),
+        ("BURLING", True),
+    ]
     assert abs(result.words[2].box.y0 - 20) < 8
     assert not any(w.filled for w in graft_image(page(lines), "Date December", lambda image: lines, fill=False).words)
 

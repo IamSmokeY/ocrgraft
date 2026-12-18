@@ -5,6 +5,8 @@
    cell to the left, is a strong hint even when the detector misread most letters.
 3. Cut: each line is divided into its words, at the gaps in the ink when the page image is available.
 """
+
+import itertools
 import math
 import unicodedata
 from statistics import fmean, median
@@ -58,15 +60,25 @@ STRAY = 1.5  # line heights a short line may lie outside the stretch between its
 MISFIT = 0.45  # log ratio: up to about 1.6 times too wide or too narrow
 
 
-SHAPES = {ord(ch): shape for shape, group in {"1": "li|!][/\\j", "0": "oqd", "5": "$s", "2": "z", "8": "b&", "9": "g", "-": "~_—–・·•"}.items() for ch in group}
+SHAPES = {
+    ord(ch): shape
+    for shape, group in {
+        "1": "li|!][/\\j",
+        "0": "oqd",
+        "5": "$s",
+        "2": "z",
+        "8": "b&",
+        "9": "g",
+        "-": "~_—–・·•",
+    }.items()
+    for ch in group
+}
 """Letters and signs that short readings mix up."""
 
 
 def _fold(ch: str) -> str:
     """Normalise one character to exactly one character, so indexes stay valid."""
     return unicodedata.normalize("NFD", unicodedata.normalize("NFKC", ch).casefold() or ch)[0]
-
-
 
 
 def _upright(box: Box, angle: int, width: int, height: int) -> Box:
@@ -95,7 +107,9 @@ def _join(lines: list[Line]) -> list[Line]:
             shared = min(box.y1, other.box.y1) - max(box.y0, other.box.y0)
             tall = max(box.y1 - box.y0, other.box.y1 - other.box.y0)
             if line.angle == other.angle == 0 and -TOUCH * height <= gap <= TOUCH * height and shared > 0.7 * tall:
-                out[k] = other.model_copy(update={"words": other.words + line.words, "box": Box.around([other.box, box])})
+                out[k] = other.model_copy(
+                    update={"words": other.words + line.words, "box": Box.around([other.box, box])}
+                )
                 break
         else:
             out.append(line)
@@ -115,7 +129,8 @@ class _Text:
         for word in self.shown:
             self.starts.append(self.starts[-1] + len(word))
         self.breaks = {
-            self.starts[w] for w, token in enumerate(self.tokens)
+            self.starts[w]
+            for w, token in enumerate(self.tokens)
             if w and token.line_start and self.block[w - 1] == self.block[w]
         }
         self.line_of: list[int | None] = [None] * len(self.chars)
@@ -127,7 +142,9 @@ class _Text:
         """Whether the span is exactly one block, such as a table cell."""
         first, last = self.owner[lo], self.owner[hi - 1]
         opens = lo == self.starts[first] and (first == 0 or self.block[first - 1] != self.block[first])
-        closes = hi == self.starts[last + 1] and (last + 1 == len(self.block) or self.block[last + 1] != self.block[last])
+        closes = hi == self.starts[last + 1] and (
+            last + 1 == len(self.block) or self.block[last + 1] != self.block[last]
+        )
         return opens and closes and self.block[first] == self.block[last]
 
     def is_free(self, lo: int, hi: int) -> bool:
@@ -156,8 +173,13 @@ def _anchor(strings: list[str], text: _Text) -> list[Span | None]:
             # Wait for other anchors before completing a truncated word. A
             # hyphen or an occupied suffix can mean it continues on another line.
             end = text.starts[text.owner[hi - 1] + 1]
-            if (hi < end and end in text.breaks and end - lo <= len(strings[i])
-                    and not strings[i].endswith(("-", "‐", "‑")) and text.is_free(hi, end)):
+            if (
+                hi < end
+                and end in text.breaks
+                and end - lo <= len(strings[i])
+                and not strings[i].endswith(("-", "‐", "‑"))
+                and text.is_free(hi, end)
+            ):
                 hi = end
             spans[i] = (lo, hi)
             text.claim(i, spans[i])
@@ -280,7 +302,11 @@ def _spread(strings: list[str], boxes: list[Box], spans: list[Span | None], text
                 continue
             for w in range(text.owner[lo], len(text.shown)):
                 hi = text.starts[w + 1]
-                if text.line_of[hi - 1] is not None or not text.is_free(max(lo, text.starts[w]), hi) or (hi - lo > limit and w > text.owner[lo]):
+                if (
+                    text.line_of[hi - 1] is not None
+                    or not text.is_free(max(lo, text.starts[w]), hi)
+                    or (hi - lo > limit and w > text.owner[lo])
+                ):
                     break
                 yield fit(i, lo, hi) + SUPPORT * (hi in ends), lo, hi
         for hi in ends:
@@ -307,9 +333,10 @@ def _spread(strings: list[str], boxes: list[Box], spans: list[Span | None], text
                 if best is None or score > best[0]:
                     best = (score, i, lo, hi)
             if sides["left"] is not None and spans[sides["left"]]:
-                # A misread table cell: too little text to compare, but it follows its left neighbour and is a whole cell.
-                lo = next_free(spans[sides["left"]][1])
-                for score, lo, hi in options(i, {lo}, ends):
+                # A misread table cell: too little text to compare,
+                # but it follows its left neighbour and is a whole cell.
+                after = next_free(spans[sides["left"]][1])
+                for score, lo, hi in options(i, {after}, ends):
                     if text.is_block(lo, hi) and (weak is None or score > weak[0]):
                         weak = (score, i, lo, hi)
         if best is None or best[0] < SPREAD_SCORE:
@@ -319,7 +346,10 @@ def _spread(strings: list[str], boxes: list[Box], spans: list[Span | None], text
             free = [k for k in range(total) if text.line_of[k] is None]
             heads = {k for k in free if k == 0 or text.line_of[k - 1] is not None}
             tails = {k + 1 for k in free if k + 1 == total or text.line_of[k + 1] is not None}
-            best = max(((s, i, lo, hi) for i in waiting if len(strings[i]) > 1 for s, lo, hi in options(i, heads, tails)), default=None)
+            best = max(
+                ((s, i, lo, hi) for i in waiting if len(strings[i]) > 1 for s, lo, hi in options(i, heads, tails)),
+                default=None,
+            )
             if best is None or best[0] < SPREAD_SCORE + SUPPORT:
                 break
         _, i, lo, hi = best
@@ -332,7 +362,7 @@ def _settle(strings: list[str], boxes: list[Box], spans: list[Span | None], text
     """Move words across the border between lines that follow each other in the text, if they read better there."""
     order = sorted((span, i) for i, span in enumerate(spans) if span)
     edges = {at: w for w, at in enumerate(text.starts)}
-    for (_, i), (_, j) in zip(order, order[1:]):
+    for (_, i), (_, j) in itertools.pairwise(order):
         (lo, end), (start, hi) = spans[i], spans[j]
         if end not in edges or start not in edges or not text.is_free(end, start) or edges[start] - edges[end] > REACH:
             continue
@@ -340,7 +370,8 @@ def _settle(strings: list[str], boxes: list[Box], spans: list[Span | None], text
 
         heights = [boxes[k].y1 - boxes[k].y0 for k in (i, j)]
         widths = [boxes[k].x1 - boxes[k].x0 for k in (i, j)]
-        alike = max(heights) < 1.5 * min(heights) and text.block[text.owner[end - 1]] == text.block[text.owner[start]]  # written at about the same size
+        # Written at about the same size, in the same block.
+        alike = max(heights) < 1.5 * min(heights) and text.block[text.owner[end - 1]] == text.block[text.owner[start]]
 
         def crowding(a: int, b: int) -> float:
             """Letters that sit in the wrong line if both are written equally wide."""
@@ -378,7 +409,10 @@ def _trim(strings: list[str], boxes: list[Box], spans: list[Span | None], text: 
             first, last = text.starts[text.owner[lo] + 1], text.starts[text.owner[hi - 1]]
             for a, b in ((first, hi), (lo, last)):
                 lost = hi - lo - (b - a)
-                if whole - Levenshtein.distance(strings[i], text.chars[a:b]) >= lost and _need(text.shown[text.owner[a] : text.owner[b - 1] + 1]) > room * ROOMY:
+                if (
+                    whole - Levenshtein.distance(strings[i], text.chars[a:b]) >= lost
+                    and _need(text.shown[text.owner[a] : text.owner[b - 1] + 1]) > room * ROOMY
+                ):
                     break
             else:
                 break
@@ -398,7 +432,10 @@ def _drop_strays(strings: list[str], boxes: list[Box], spans: list[Span | None],
 
     def is_sure(i: int) -> bool:
         lo, hi = spans[i]
-        return min(hi - lo, len(strings[i])) >= ANCHOR_LENGTH and Levenshtein.normalized_similarity(strings[i], text.chars[lo:hi]) > 0.6
+        return (
+            min(hi - lo, len(strings[i])) >= ANCHOR_LENGTH
+            and Levenshtein.normalized_similarity(strings[i], text.chars[lo:hi]) > 0.6
+        )
 
     def belongs(i: int, j: int) -> bool:
         """Whether two lines that follow each other in the text also do on the page."""
@@ -421,7 +458,7 @@ def _drop_strays(strings: list[str], boxes: list[Box], spans: list[Span | None],
 
     sure = [is_sure(i) for i in order]
     company = [False] * len(order)
-    for n, (i, j) in enumerate(zip(order, order[1:])):
+    for n, (i, j) in enumerate(itertools.pairwise(order)):
         if belongs(i, j):
             company[n] = company[n + 1] = True
     strays = []
@@ -471,12 +508,14 @@ def _find_leftovers(strings: list[str], boxes: list[Box], spans: list[Span | Non
         if span is None and len(strings[i]) >= 2:
             near = [run for run in places if Levenshtein.normalized_similarity(strings[i], run, score_cutoff=ALIKE)]
             if near:
-                waiting.setdefault(max(near, key=lambda run: Levenshtein.normalized_similarity(strings[i], run)), []).append(i)
+                waiting.setdefault(
+                    max(near, key=lambda run: Levenshtein.normalized_similarity(strings[i], run)), []
+                ).append(i)
     found = False
     for run in sorted(waiting, key=len, reverse=True):
         spots = [span for span in places[run] if text.is_free(*span)]
         if len(spots) == len(waiting[run]):
-            for i, span in zip(sorted(waiting[run], key=_reading_order(boxes)), spots):
+            for i, span in zip(sorted(waiting[run], key=_reading_order(boxes)), spots, strict=False):
                 if not text.is_free(*span):
                     continue
                 spans[i] = span
@@ -517,11 +556,14 @@ def _is_beside(i: int, other: Box | None, lines: list[Line]) -> bool:
         return False
     return not any(
         _same_row(line.box, other) and left.x1 <= (line.box.x0 + line.box.x1) / 2 <= right.x0
-        for k, line in enumerate(lines) if k != i
+        for k, line in enumerate(lines)
+        if k != i
     )
 
 
-def _bridge(strings: list[str], lines: list[Line], spans: list[Span | None], text: _Text, pitch: float, size: float) -> None:
+def _bridge(
+    strings: list[str], lines: list[Line], spans: list[Span | None], text: _Text, pitch: float, size: float
+) -> None:
     """Match text left between two placed lines to the unused lines between them, by order, width and likeness."""
     order = _reading_order([line.box for line in lines])
     w = 0
@@ -537,10 +579,14 @@ def _bridge(strings: list[str], lines: list[Line], spans: list[Span | None], tex
         spare = [
             i
             for i, line in enumerate(lines)
-            if spans[i] is None and line.angle == 0
+            if spans[i] is None
+            and line.angle == 0
             and (before is None or _follows(before, line.box))
             and (after is None or _follows(line.box, after))
-            and any(b and (_same_row(b, line.box) or min(b.x1, line.box.x1) > max(b.x0, line.box.x0)) for b in (before, after))
+            and any(
+                b and (_same_row(b, line.box) or min(b.x1, line.box.x1) > max(b.x0, line.box.x0))
+                for b in (before, after)
+            )
         ]
         row = _whole_row(spare, range(w, end), strings, lines, text, pitch, size)
         if row:
@@ -550,13 +596,17 @@ def _bridge(strings: list[str], lines: list[Line], spans: list[Span | None], tex
             text.claim(len(lines) - 1, spans[-1])
             w = end
             continue
-        for i, first, last in _pair_up(sorted(spare, key=order), range(w, end), strings, lines, text, pitch, size, (before, after)):
+        for i, first, last in _pair_up(
+            sorted(spare, key=order), range(w, end), strings, lines, text, pitch, size, (before, after)
+        ):
             spans[i] = (text.starts[first], text.starts[last])
             text.claim(i, spans[i])
         w = end
 
 
-def _whole_row(spare: list[int], words: range, strings: list[str], lines: list[Line], text: _Text, pitch: float, size: float) -> Box | None:
+def _whole_row(
+    spare: list[int], words: range, strings: list[str], lines: list[Line], text: _Text, pitch: float, size: float
+) -> Box | None:
     """The one row of writing that was never read, if it is all that is unused here and has room for all the words."""
     if len(spare) < 2 or len(words) < 2 or any(strings[i] for i in spare):
         return None
@@ -564,11 +614,22 @@ def _whole_row(spare: list[int], words: range, strings: list[str], lines: list[L
     row = Box.around(boxes)
     if not all(_same_row(a, b) for a in boxes for b in boxes) or row.y1 - row.y0 > ROWS * size:
         return None
-    misfit = abs(math.log(_need(text.shown[words.start : words.stop]) * pitch * max(size, row.y1 - row.y0) / (row.x1 - row.x0)))
+    misfit = abs(
+        math.log(_need(text.shown[words.start : words.stop]) * pitch * max(size, row.y1 - row.y0) / (row.x1 - row.x0))
+    )
     return row if misfit <= MISFIT else None
 
 
-def _pair_up(spare: list[int], words: range, strings: list[str], lines: list[Line], text: _Text, pitch: float, size: float, around: tuple[Box | None, Box | None]) -> list[tuple[int, int, int]]:
+def _pair_up(
+    spare: list[int],
+    words: range,
+    strings: list[str],
+    lines: list[Line],
+    text: _Text,
+    pitch: float,
+    size: float,
+    around: tuple[Box | None, Box | None],
+) -> list[tuple[int, int, int]]:
     """Best way to lay the words over the lines, both in order; either may be skipped. (line, first word, end) each."""
     sizes = [0.0]
     for w in words:
@@ -584,8 +645,11 @@ def _pair_up(spare: list[int], words: range, strings: list[str], lines: list[Lin
         opens, closes = (_is_beside(i, b, lines) for b in around)
         # For one missing word right beside its neighbour an exact reading
         # is stronger evidence than a width inferred from the page median.
-        adjacent = (count == 1 and (opens or closes)
-                    and strings[i] == text.chars[text.starts[words.start] : text.starts[words.stop]])
+        adjacent = (
+            count == 1
+            and (opens or closes)
+            and strings[i] == text.chars[text.starts[words.start] : text.starts[words.stop]]
+        )
         row, back = best[:], [-1] * (count + 1)
         for end in range(1, count + 1):
             if row[end - 1] > row[end]:
@@ -600,7 +664,10 @@ def _pair_up(spare: list[int], words: range, strings: list[str], lines: list[Lin
                 run = text.chars[text.starts[words[start]] : text.starts[words[end - 1] + 1]]
                 alike = Levenshtein.normalized_similarity(strings[i], run) if strings[i] else BLIND
                 if len(run) <= 2 and len(strings[i]) == len(run):
-                    alike = max(alike, Levenshtein.normalized_similarity(strings[i].translate(SHAPES), run.translate(SHAPES)) * 0.8)
+                    alike = max(
+                        alike,
+                        Levenshtein.normalized_similarity(strings[i].translate(SHAPES), run.translate(SHAPES)) * 0.8,
+                    )
                 # Between two placed neighbours in the same row, or right beside one when nothing else is missing,
                 # there is little else it could be.
                 sure = hemmed or ((opens or closes) and end - start == count)
@@ -611,7 +678,7 @@ def _pair_up(spare: list[int], words: range, strings: list[str], lines: list[Lin
         best = row
         trail.append(back)
     pairs, end = [], count
-    for i, back in zip(reversed(spare), reversed(trail)):
+    for i, back in zip(reversed(spare), reversed(trail), strict=False):
         while back[end] == -2:
             end -= 1
         if back[end] >= 0:
@@ -651,7 +718,7 @@ def _cut(words: list[Word], geometry: _Geometry, pieces: list[str], ink: np.ndar
         chars = "".join(word.text.split())
         sizes = [advance(ch) for ch in chars]
         unit, x = (word.box.x1 - word.box.x0) / max(sum(sizes), 0.1), word.box.x0
-        for ch, size in zip(chars, sizes):
+        for ch, size in zip(chars, sizes, strict=False):
             seen += _fold(ch)
             spots.append((x, x + size * unit))
             x += size * unit
@@ -681,16 +748,18 @@ def _cut(words: list[Word], geometry: _Geometry, pieces: list[str], ink: np.ndar
         at += len(piece)
     if trust < TRUSTED:
         # Only exact runs provide useful positions in an otherwise poor reading.
-        guess = [g if ok else None for g, ok in zip(guess, solid)]
+        guess = [g if ok else None for g, ok in zip(guess, solid, strict=False)]
     estimated = [g is None for g in guess]
     left, right = min(w.box.x0 for w in words), max(w.box.x1 for w in words)
     _fill_holes(guess, pieces, left, right)
     extents = guess
     if ink is not None:
         _seek_ink(guess, estimated, pieces, ink, geometry)
-        extents = split_line(ink, pieces, guess, geometry.y, geometry.slope, geometry.height, max(0.0, 2 * trust - 1), solid)
+        extents = split_line(
+            ink, pieces, guess, geometry.y, geometry.slope, geometry.height, max(0.0, 2 * trust - 1), solid
+        )
     out = []
-    for piece, extent, guessed in zip(pieces, extents, estimated):
+    for piece, extent, guessed in zip(pieces, extents, estimated, strict=False):
         strip = box = geometry.at(*extent)
         if ink is not None:
             strip = geometry.at(*trim_ends(ink, *extent, (strip.y0 + strip.y1) / 2, geometry.height, piece))
@@ -709,10 +778,17 @@ def _seek_ink(guess: list, estimated: list[bool], pieces: list[str], ink: np.nda
         if hi - lo < geometry.height * 0.5:
             continue
         need = guess[k][1] - guess[k][0]
-        patches = [p for p in find_patches(ink, lo, hi, geometry.at(lo, hi), geometry.slope, geometry.height) if p[0] > lo and p[1] < hi]
+        patches = [
+            p
+            for p in find_patches(ink, lo, hi, geometry.at(lo, hi), geometry.slope, geometry.height)
+            if p[0] > lo and p[1] < hi
+        ]
         if patches:
             middle = (lo + hi) / 2
-            guess[k] = min(patches, key=lambda p: abs((p[0] + p[1]) / 2 - middle) / geometry.height - min(p[1] - p[0], need) / max(need, 1))
+            guess[k] = min(
+                patches,
+                key=lambda p: abs((p[0] + p[1]) / 2 - middle) / geometry.height - min(p[1] - p[0], need) / max(need, 1),
+            )
 
 
 def _fill_holes(guess: list, pieces: list[str], left: float, right: float) -> None:
@@ -736,7 +812,9 @@ def _fill_holes(guess: list, pieces: list[str], left: float, right: float) -> No
         i = end
 
 
-def align(text: str | list[Block], lines: list[Line], image: Image | None = None, whole_page: bool = True) -> tuple[list[Word], list[str]]:
+def align(
+    text: str | list[Block], lines: list[Line], image: Image | None = None, whole_page: bool = True
+) -> tuple[list[Word], list[str]]:
     """Return (placed words in reading order, words that could not be placed).
 
     Boxes here are measured along each line; `tilt` tells how far the line itself slopes.
@@ -766,7 +844,7 @@ def align(text: str | list[Block], lines: list[Line], image: Image | None = None
     _drop_strays(strings, boxes, spans, source, size)
     if base is not None and lines and None in source.line_of:
         # A column of digits can be read as one vertical line. If it matched nothing, look at its ink piece by piece.
-        known = [line.box for line, span in zip(lines, spans) if span or not line.angle]
+        known = [line.box for line, span in zip(lines, spans, strict=False) if span or not line.angle]
         for box in find_blobs(base, known, size):
             lines.append(Line(words=[Word(text="", box=box)], box=box))
             strings.append("")
@@ -805,12 +883,16 @@ def align(text: str | list[Block], lines: list[Line], image: Image | None = None
         if right - left > 1.3 * (frame.x1 - frame.x0) > 0:
             scale = (frame.x1 - frame.x0) / (right - left)
             for token in words:
-                token.box = token.box.model_copy(update={
-                    "x0": frame.x0 + (token.box.x0 - left) * scale,
-                    "x1": frame.x0 + (token.box.x1 - left) * scale,
-                })
+                token.box = token.box.model_copy(
+                    update={
+                        "x0": frame.x0 + (token.box.x0 - left) * scale,
+                        "x1": frame.x0 + (token.box.x1 - left) * scale,
+                    }
+                )
         geometry = _Geometry(words, frame, 0.0 if line.angle else page_slope)
-        for (w, at, piece), word in zip(parts, _cut(words, geometry, [p for *_, p in parts], views[line.angle])):
+        for (w, at, piece), word in zip(
+            parts, _cut(words, geometry, [p for *_, p in parts], views[line.angle]), strict=False
+        ):
             whole = piece == source.shown[w]
             word.text = source.tokens[w].text if whole else piece
             word.box = _turn_back(word.box, line.angle, width, height)
@@ -829,10 +911,14 @@ def align(text: str | list[Block], lines: list[Line], image: Image | None = None
 def _complete(source: _Text, w: int, words: list[Word], cuts: list[tuple[int, int]]) -> None:
     """Give letters that matched no line to the placed part of the word next to them, so that no letter is lost."""
     shown = source.shown[w]
-    if not cuts or sum(end - start for start, end in cuts) >= len(shown) or any(a[1] > b[0] for a, b in zip(cuts, cuts[1:])):
+    if (
+        not cuts
+        or sum(end - start for start, end in cuts) >= len(shown)
+        or any(a[1] > b[0] for a, b in itertools.pairwise(cuts))
+    ):
         return
     starts = [0] + [start for start, _ in cuts[1:]] + [len(shown)]
-    for word, start, end in zip(words, starts, starts[1:]):
+    for word, start, end in zip(words, starts, starts[1:], strict=False):
         word.text = source.tokens[w].text if len(words) == 1 else shown[start:end]
 
 
@@ -850,7 +936,10 @@ def _place_display(source: _Text, placed: list[list[Word]], lines: list[Line], s
         end = w
         while end < len(source.tokens) and source.tokens[end].formula == "display":
             end += 1
-        matched = {f: [i for i in lines_of(f) if source.owner[spans[i][0]] >= w and source.owner[spans[i][1] - 1] < end] for f in range(w, end)}
+        matched = {
+            f: [i for i in lines_of(f) if source.owner[spans[i][0]] >= w and source.owner[spans[i][1] - 1] < end]
+            for f in range(w, end)
+        }
         before = lines_of(w - 1)[-1:] if w else []
         after = lines_of(end)[:1] if end < len(source.tokens) else []
         top = (lines[before[0]].box.y0 + lines[before[0]].box.y1) / 2 if before else None
@@ -858,13 +947,20 @@ def _place_display(source: _Text, placed: list[list[Word]], lines: list[Line], s
         loose = []
         for i, line in enumerate(lines):
             middle = (line.box.y0 + line.box.y1) / 2
-            if spans[i] is None and (top is None or middle > top) and (bottom is None or middle < bottom) and (before or after):
+            if (
+                spans[i] is None
+                and (top is None or middle > top)
+                and (bottom is None or middle < bottom)
+                and (before or after)
+            ):
                 loose.append((middle, i))
         loose.sort()
         seeds = {f: ids for f, ids in matched.items() if ids}
         for n, (middle, i) in enumerate(loose):
             if seeds:
-                f = min(seeds, key=lambda f: abs(fmean((lines[k].box.y0 + lines[k].box.y1) / 2 for k in seeds[f]) - middle))
+                f = min(
+                    seeds, key=lambda f: abs(fmean((lines[k].box.y0 + lines[k].box.y1) / 2 for k in seeds[f]) - middle)
+                )
             else:
                 f = w + n * (end - w) // len(loose)
             matched[f] = matched[f] + [i]
@@ -894,7 +990,7 @@ def _need(words: list[str]) -> float:
 def _letter_width(source: _Text, strings: list[str], lines: list[Line], spans: list[Span | None]) -> float:
     """Width of a lowercase letter relative to the line height, measured on lines that were clearly read."""
     seen = []
-    for line, string, span in zip(lines, strings, spans):
+    for line, string, span in zip(lines, strings, spans, strict=False):
         if not span or line.angle or span[1] - span[0] < ANCHOR_LENGTH:
             continue
         if Levenshtein.normalized_similarity(string, source.chars[span[0] : span[1]]) > 0.6:

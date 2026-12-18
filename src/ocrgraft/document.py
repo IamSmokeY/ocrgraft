@@ -1,4 +1,5 @@
 """Opening files, and dealing with text that is already in them."""
+
 import ctypes
 import io
 from pathlib import Path
@@ -53,7 +54,10 @@ def _from_image(source: Path, dpi: int) -> bytes:
             frames = ImageSequence.Iterator(image) if image.format == "TIFF" else [image]
             first, *rest = [_flat(ImageOps.exif_transpose(frame)) for frame in frames]
     except UnidentifiedImageError:
-        raise ValueError(f"{source.name} is not a PDF or an image that can be read. Save HEIC photos, Word files and SVGs as PDF, JPG or PNG first.") from None
+        raise ValueError(
+            f"{source.name} is not a PDF or an image that can be read. "
+            "Save HEIC photos, Word files and SVGs as PDF, JPG or PNG first."
+        ) from None
     except OSError as error:
         raise ValueError(f"{source.name} is damaged and could not be read: {error}") from None
     buffer = io.BytesIO()
@@ -66,7 +70,15 @@ def _flat(image: Image.Image) -> Image.Image:
     if image.mode.startswith("I") or image.mode == "F":
         values = np.asarray(image, dtype=np.float64)
         top = values.max(initial=0)
-        full = 1 if top <= 1 and image.mode == "F" else 255 if top <= 255 and not image.mode.startswith("I;16") else 65535 if top <= 65535 else top
+        full = (
+            1
+            if top <= 1 and image.mode == "F"
+            else 255
+            if top <= 255 and not image.mode.startswith("I;16")
+            else 65535
+            if top <= 65535
+            else top
+        )
         return Image.fromarray(np.clip(values * 255 / full, 0, 255).astype(np.uint8)).convert("RGB")
     if image.has_transparency_data:
         image = image.convert("RGBA")
@@ -134,8 +146,12 @@ def _own_resources(shared: pikepdf.Object) -> pikepdf.Dictionary:
     return own
 
 
-def _without_hidden(pdf: pikepdf.Pdf, source: pikepdf.Page | pikepdf.Object, resources: pikepdf.Object, mode: int, depth: int) -> bytes | None:
-    """The content of a page or form without its invisible text, or None if it has none. Cleaned forms are replaced in `resources`."""
+def _without_hidden(
+    pdf: pikepdf.Pdf, source: pikepdf.Page | pikepdf.Object, resources: pikepdf.Object, mode: int, depth: int
+) -> bytes | None:
+    """The content of a page or form without its invisible text, or None if it has none. Cleaned forms are replaced in
+    `resources`.
+    """
     kept: list = []
     stack: list[int] = []
     pending: list[int] = []  # invisible text that visible text may still follow directly

@@ -1,4 +1,5 @@
 """Graft accurate OCR text back onto the scan it came from."""
+
 from .align import align
 from .models import Box, Line, Page, PageReport, Word
 from .pipeline import graft, graft_image

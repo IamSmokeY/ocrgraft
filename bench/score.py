@@ -1,11 +1,13 @@
 """Select the spot of a labelled word: do you get that word? uv run python bench/score.py [RESULTS.json ...]
 
-RESULTS.json holds {"set/page": {"text": ...}} for an OCR model, whose words ocrgraft then places, or {"set/page": {"words": [[text, box], ...]}}
-for a tool with boxes of its own. Without a file the labels' own text is placed, which needs no model and measures the placing alone.
+RESULTS.json holds {"set/page": {"text": ...}} for an OCR model, whose words ocrgraft then places, or
+{"set/page": {"words": [[text, box], ...]}} for a tool with boxes of its own. Without a file the labels' own text is
+placed, which needs no model and measures the placing alone.
 
-Letters and digits must match exactly; spaces, capitals and punctuation are ignored, and so is how a tool splits its words.
-A neighbour's letters at the edges are allowed, since a letter's place inside a word box is an estimate.
+Letters and digits must match exactly; spaces, capitals and punctuation are ignored, and so is how a tool splits its
+words. A neighbour's letters at the edges are allowed, since a letter's place inside a word box is an estimate.
 """
+
 import copy
 import json
 import sys
@@ -98,13 +100,16 @@ def main() -> None:
     jobs = [(page, {tool: read[page] for tool, read in results.items() if page in read}) for page in wanted]
     jobs = [job for job in jobs if job[1] or not results]
     with ProcessPoolExecutor() as pool:
-        for name, count, found in pool.map(score, *zip(*jobs)):
+        for name, count, found in pool.map(score, *zip(*jobs, strict=False)):
             for tool, n in found.items():
                 pages[name, tool] += 1
                 total[name, tool] += count
                 right[name, tool] += n
     for name, tool in sorted(total):
-        print(f"{name:12} {tool:16} {right[name, tool] / total[name, tool]:6.1%} of {total[name, tool]} words on {pages[name, tool]} pages")
+        print(
+            f"{name:12} {tool:16} {right[name, tool] / total[name, tool]:6.1%} "
+            f"of {total[name, tool]} words on {pages[name, tool]} pages"
+        )
 
 
 if __name__ == "__main__":

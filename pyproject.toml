@@ -51,7 +51,32 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=8.0",
+    "ruff>=0.14",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["examples", "*.md"]  # the notebook and the short README snippets
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",   # pycodestyle, pyflakes
+    "I",             # import order
+    "B",             # bugbear: likely bugs
+    "UP",            # newer syntax
+    "S",             # bandit: security
+    "SIM",           # simpler code
+    "RUF",           # ruff's own
+]
+ignore = [
+    "RUF001",  # OCR text really contains en dashes and Unicode hyphens; the code matches them on purpose
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "S311"]  # asserts, fake passwords, random test pages
+"bench/*" = ["S603", "S607", "S311"]          # runs OCRmyPDF, samples pages
+"src/ocrgraft/align.py" = ["B023"]  # helpers defined in a loop are only called within that same pass

@@ -53,7 +53,7 @@ def test_real_scan_words_land_on_the_ink(tmp_path):
     truth = make_scan.true_boxes()
     assert report.page.unplaced == []
     assert [w.text for w in report.page.words] == [t[0] for t in truth]
-    for word, (_, x0, y0, x1, y1) in zip(report.page.words, truth):
+    for word, (_, x0, y0, x1, y1) in zip(report.page.words, truth, strict=False):
         assert abs(word.box.x0 - x0) < 25 and abs(word.box.x1 - x1) < 25, word
         assert word.box.y0 < (y0 + y1) / 2 < word.box.y1, word
 
@@ -84,7 +84,7 @@ def test_slanted_writing_gets_slanted_boxes(tmp_path, degrees):
     page = graft_image(turned, text, RapidLocator())
     assert page.unplaced == []
     angle = math.radians(degrees)
-    for word, (_, x0, y0, x1, y1) in zip(page.words, make_scan.true_boxes()):
+    for word, (_, x0, y0, x1, y1) in zip(page.words, make_scan.true_boxes(), strict=False):
         dx, dy = (x0 + x1 - image.width) / 2, (y0 + y1 - image.height) / 2
         x = dx * math.cos(angle) + dy * math.sin(angle) + turned.width / 2
         y = -dx * math.sin(angle) + dy * math.cos(angle) + turned.height / 2

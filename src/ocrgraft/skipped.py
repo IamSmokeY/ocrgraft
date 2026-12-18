@@ -1,4 +1,5 @@
-"""Writing the OCR model skipped: the box finder saw it and read it roughly, but no word of the model's text is there."""
+"""Writing the OCR model skipped: the box finder saw it and read it roughly, but none of the model's text is on it."""
+
 from PIL.Image import Image
 
 from .align import align
@@ -36,7 +37,11 @@ def skipped_lines(lines: list[Line], placed: list[Word], sure: float = SURE, let
         for run in runs:
             if sum(c.isalnum() for word in run for c in word.text) >= letters:
                 whole = len(run) == len(line.words)
-                out.append(line.model_copy(update={"words": run, "box": line.box if whole else Box.around([w.box for w in run])}))
+                out.append(
+                    line.model_copy(
+                        update={"words": run, "box": line.box if whole else Box.around([w.box for w in run])}
+                    )
+                )
     return out
 
 

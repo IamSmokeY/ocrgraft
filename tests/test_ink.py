@@ -7,7 +7,7 @@ MIDDLE, HEIGHT = 100, 60
 
 
 def page(*rects) -> np.ndarray:
-    """Letters 20 high in the middle of a line, every 12 pixels between 100 and 192, and other marks (x0, y0, x1, y1)."""
+    """Letters 20 high in the middle of a line, every 12 pixels between 100 and 192, plus marks (x0, y0, x1, y1)."""
     ink = np.zeros((200, 400), dtype=bool)
     for x in range(100, 190, 12):
         ink[90:110, x : x + 8] = True

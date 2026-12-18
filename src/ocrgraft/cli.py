@@ -1,4 +1,5 @@
 """Command line: ocrgraft scan.pdf out.pdf --text page1.md   or   --model NAME --url http://host/v1"""
+
 import argparse
 import importlib
 import os
@@ -34,7 +35,9 @@ def main() -> None:
     parser.add_argument("--locator", help="your own box finder, as module:name")
     parser.add_argument("--dpi", type=int, default=200)
     parser.add_argument("--force", action="store_true", help="also process pages that already have text")
-    parser.add_argument("--no-fill", action="store_true", help="do not add rough text where the OCR model skipped clear writing")
+    parser.add_argument(
+        "--no-fill", action="store_true", help="do not add rough text where the OCR model skipped clear writing"
+    )
     parser.add_argument("--max-tokens", type=int, default=4096, help="longest reply to accept from --model")
     parser.add_argument("--timeout", type=float, default=300, help="seconds to wait for --model")
     parser.add_argument("--password", default="", help="password of a locked PDF")
@@ -48,7 +51,11 @@ def main() -> None:
             raise
         raise SystemExit(f"ocrgraft: {_plain(error)}") from None
     if failed:
-        again = "pages that already had text keep it, so run --force again for those" if args.force else "run again on that file to do only the missing pages"
+        again = (
+            "pages that already had text keep it, so run --force again for those"
+            if args.force
+            else "run again on that file to do only the missing pages"
+        )
         raise SystemExit(f"ocrgraft: {failed} pages failed. The others are saved in {args.target}; {again}.")
 
 
@@ -74,7 +81,10 @@ def _show(report: PageReport) -> None:
     else:
         words, lost = report.page.words, len(report.page.unplaced)
         guessed, filled = sum(w.estimated for w in words), sum(w.filled for w in words)
-        print(f"{name}: {len(words)} words placed ({guessed} estimated, {filled} filled in), {lost} not placed", flush=True)
+        print(
+            f"{name}: {len(words)} words placed ({guessed} estimated, {filled} filled in), {lost} not placed",
+            flush=True,
+        )
         if words and filled == len(words):
             print("  The OCR model gave no usable text here, so this is only a rough reading.", flush=True)
         if lost > len(words):
@@ -87,11 +97,15 @@ def _run(args: argparse.Namespace) -> int:
     elif args.model:
         from .readers import OpenAIReader
 
-        reader = OpenAIReader(args.model, args.url, args.prompt, os.environ.get("OCRGRAFT_API_KEY"), args.max_tokens, args.timeout)
+        reader = OpenAIReader(
+            args.model, args.url, args.prompt, os.environ.get("OCRGRAFT_API_KEY"), args.max_tokens, args.timeout
+        )
     else:
         reader = _load(args.reader)
     locator = _load(args.locator) if args.locator else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # failed pages are printed by _show
-        reports = graft(args.source, args.target, reader, locator, args.dpi, args.force, not args.no_fill, args.password, _show)
+        reports = graft(
+            args.source, args.target, reader, locator, args.dpi, args.force, not args.no_fill, args.password, _show
+        )
     return sum(bool(report.error) for report in reports)

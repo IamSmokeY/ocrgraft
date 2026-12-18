@@ -1,9 +1,11 @@
 """Google Vision's word boxes against ours on article pages: python bench/articles.py OUT_FOLDER [PAGES]
 
-Google's results are from PubMed-OCR (huggingface.co/datasets/bevaya/pubmed-ocr). The PDF's own text says where each word really
-is. Our code gets Google's text without its boxes, so both have the same reading and only the positions differ.
+Google's results are from PubMed-OCR (huggingface.co/datasets/bevaya/pubmed-ocr). The PDF's own text says where each
+word really is. Our code gets Google's text without its boxes, so both have the same reading and only the positions
+differ.
 Needs pyarrow, fsspec and aiohttp on top of the project: uv run --with pyarrow --with fsspec --with aiohttp
 """
+
 import json
 import random
 import sys
@@ -31,7 +33,12 @@ def pdf_words(page, scale):
         c = text.get_text_range(i, 1) if i < text.count_chars() else " "
         if not c or c.isspace() or not c.isprintable():
             if chars and boxes:
-                x0, y0, x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
+                x0, y0, x1, y1 = (
+                    min(b[0] for b in boxes),
+                    min(b[1] for b in boxes),
+                    max(b[2] for b in boxes),
+                    max(b[3] for b in boxes),
+                )
                 words.append((chars, (x0 * scale, (height - y1) * scale, x1 * scale, (height - y0) * scale)))
             chars, boxes = "", []
             continue
@@ -60,7 +67,11 @@ def edges(words, truth):
     """For words both have in the same place: how far the left and right ends are off, as a share of the text height."""
     off = []
     for text, (x0, y0, x1, y1) in truth:
-        same = [b for t, b in words if plain(t) == plain(text) and min(b[2], x1) > max(b[0], x0) and min(b[3], y1) > max(b[1], y0)]
+        same = [
+            b
+            for t, b in words
+            if plain(t) == plain(text) and min(b[2], x1) > max(b[0], x0) and min(b[3], y1) > max(b[1], y0)
+        ]
         if same:
             off.append(min(abs(b[0] - x0) + abs(b[2] - x1) for b in same) / 2 / max(y1 - y0, 1))
     return off
@@ -97,15 +108,33 @@ def main():
         tools = {}
         for tool, words in {"google": google, "ours": ours}.items():
             placed = list(letters(words))
-            tools[tool] = {"hits": [plain(t) in at_spot(placed, b) for t, b in truth], "edges": edges(words, truth), "boxes": words}
-        out.append({"page": name, "license": row["license"], "citation": row["article_citation"], "labels": truth, "tools": tools, "unplaced": len(made.unplaced)})
+            tools[tool] = {
+                "hits": [plain(t) in at_spot(placed, b) for t, b in truth],
+                "edges": edges(words, truth),
+                "boxes": words,
+            }
+        out.append(
+            {
+                "page": name,
+                "license": row["license"],
+                "citation": row["article_citation"],
+                "labels": truth,
+                "tools": tools,
+                "unplaced": len(made.unplaced),
+            }
+        )
         (folder / "positions.json").write_text(json.dumps(out))
-        print(len(out), name, len(truth), {t: round(sum(v["hits"]) / len(truth), 3) for t, v in tools.items()}, flush=True)
+        print(
+            len(out), name, len(truth), {t: round(sum(v["hits"]) / len(truth), 3) for t, v in tools.items()}, flush=True
+        )
     total = sum(len(r["labels"]) for r in out)
     print(f"{len(out)} pages, {total} words | left out: {dict(left_out)}")
     for tool in ("google", "ours"):
         rows = [r["tools"][tool] for r in out]
-        print(f"{tool}: right word at its spot {sum(sum(r['hits']) for r in rows) / total:.2%} | ends off by {median(e for r in rows for e in r['edges']):.3f} of the text height (median)")
+        print(
+            f"{tool}: right word at its spot {sum(sum(r['hits']) for r in rows) / total:.2%} | "
+            f"ends off by {median(e for r in rows for e in r['edges']):.3f} of the text height (median)"
+        )
 
 
 if __name__ == "__main__":

@@ -1,3 +1,5 @@
+import itertools
+
 from PIL import Image, ImageDraw
 
 from ocrgraft import Box, Line, Word, align
@@ -23,7 +25,7 @@ def test_corrects_misreads_splits_and_merges():
     words, unplaced = align("The modern river survey", [line("Tbe rnodern riversur vey", 0, 0)])
     assert [w.text for w in words] == ["The", "modern", "river", "survey"]
     assert not unplaced
-    assert all(a.box.x1 <= b.box.x0 + 11 for a, b in zip(words, words[1:]))
+    assert all(a.box.x1 <= b.box.x0 + 11 for a, b in itertools.pairwise(words))
 
 
 def test_repeated_lines_keep_page_order():
@@ -32,7 +34,9 @@ def test_repeated_lines_keep_page_order():
 
 
 def test_word_hyphenated_across_lines_gets_two_pieces():
-    words, _ = align("some useful information about it", [line("some useful infor-", 0, 0), line("mation about it", 0, 40)])
+    words, _ = align(
+        "some useful information about it", [line("some useful infor-", 0, 0), line("mation about it", 0, 40)]
+    )
     assert [w.text for w in words] == ["some", "useful", "infor", "mation", "about", "it"]
 
 
@@ -58,7 +62,11 @@ def test_empty_sides():
 
 
 def test_misread_lines_are_placed_by_their_neighbours():
-    lines = [line("A clear opening line", 0, 0), line("Xhw qvlgk bzown fqj", 0, 40), line("A clear closing line", 0, 80)]
+    lines = [
+        line("A clear opening line", 0, 0),
+        line("Xhw qvlgk bzown fqj", 0, 40),
+        line("A clear closing line", 0, 80),
+    ]
     words, unplaced = align("A clear opening line The quick brown fox A clear closing line", lines)
     assert not unplaced
     assert [(w.text, w.box.y0) for w in words[4:8]] == [(t, 40) for t in ("The", "quick", "brown", "fox")]
@@ -70,7 +78,9 @@ def test_table_cells_with_repeated_values_stay_in_their_rows():
     lines = [line(c, x * 200, y * 40) for y, row in enumerate(rows) for x, c in enumerate(row) if c]
     words, unplaced = align(f"<table>{table}</table>", lines)
     assert not unplaced
-    assert [(w.text, w.box.x0, w.box.y0) for w in words] == [(one.words[0].text, one.box.x0, one.box.y0) for one in lines]
+    assert [(w.text, w.box.x0, w.box.y0) for w in words] == [
+        (one.words[0].text, one.box.x0, one.box.y0) for one in lines
+    ]
 
 
 def test_vertical_line_is_divided_along_its_own_direction():
@@ -85,7 +95,12 @@ def test_vertical_line_is_divided_along_its_own_direction():
 
 
 def test_standalone_formula_covers_all_its_fragments():
-    lines = [line("the first relation is", 0, 0), line("x b ac", 100, 60), line("2a", 120, 85), line("where it holds true", 0, 140)]
+    lines = [
+        line("the first relation is", 0, 0),
+        line("x b ac", 100, 60),
+        line("2a", 120, 85),
+        line("where it holds true", 0, 140),
+    ]
     words, _ = align(r"the first relation is $$x = \frac{b - ac}{2a}$$ where it holds true", lines)
     (formula,) = [w for w in words if "=" in w.text]
     assert "\\" not in formula.text
@@ -113,10 +128,22 @@ def test_short_lines_inside_unused_text_are_found_by_their_content():
 
 
 def test_badly_read_lines_are_filled_in_order():
-    lines = [line("A clear opening line", 0, 0), line("qraan bxxwn fqxaz", 0, 40), line("jvwp qvar faxciwq", 0, 80), line("A clear closing line", 0, 120)]
+    lines = [
+        line("A clear opening line", 0, 0),
+        line("qraan bxxwn fqxaz", 0, 40),
+        line("jvwp qvar faxciwq", 0, 80),
+        line("A clear closing line", 0, 120),
+    ]
     words, unplaced = align("A clear opening line green brown foxes jump over fencing A clear closing line", lines)
     assert not unplaced
-    assert {w.text: w.box.y0 for w in words[4:10]} == {"green": 40, "brown": 40, "foxes": 40, "jump": 80, "over": 80, "fencing": 80}
+    assert {w.text: w.box.y0 for w in words[4:10]} == {
+        "green": 40,
+        "brown": 40,
+        "foxes": 40,
+        "jump": 80,
+        "over": 80,
+        "fencing": 80,
+    }
 
 
 def test_a_paragraph_is_not_squeezed_into_one_leftover_line():
@@ -135,7 +162,13 @@ def page_with(*rects) -> Image.Image:
 
 def test_box_hugs_the_ink_and_strip_keeps_the_line_height():
     image = page_with((10, 60, 90, 75), (120, 50, 200, 75))
-    found = Line(words=[Word(text="mmmm", box=Box(x0=8, y0=40, x1=92, y1=90)), Word(text="hhhh", box=Box(x0=118, y0=40, x1=202, y1=90))], box=Box(x0=8, y0=40, x1=202, y1=90))
+    found = Line(
+        words=[
+            Word(text="mmmm", box=Box(x0=8, y0=40, x1=92, y1=90)),
+            Word(text="hhhh", box=Box(x0=118, y0=40, x1=202, y1=90)),
+        ],
+        box=Box(x0=8, y0=40, x1=202, y1=90),
+    )
     (low, high), _ = align("mmmm hhhh", [found], image)
     assert abs(low.box.y0 - 60) < 4 and abs(low.box.y1 - 76) < 4
     assert abs(high.box.y0 - 50) < 4
@@ -173,14 +206,26 @@ def test_lone_digit_without_ink_is_left_out():
 
 
 def test_column_of_digits_read_as_one_vertical_line_is_taken_apart():
-    digits = Line(words=[Word(text="11x", angle=90, box=Box(x0=26, y0=48, x1=38, y1=120))], box=Box(x0=26, y0=48, x1=38, y1=120), angle=90)
-    words, unplaced = align(RECEIPT, [digits, *(line(*row) for row in ROWS)], receipt_with((30, 50, 33, 68), (30, 100, 33, 118)))
+    digits = Line(
+        words=[Word(text="11x", angle=90, box=Box(x0=26, y0=48, x1=38, y1=120))],
+        box=Box(x0=26, y0=48, x1=38, y1=120),
+        angle=90,
+    )
+    words, unplaced = align(
+        RECEIPT, [digits, *(line(*row) for row in ROWS)], receipt_with((30, 50, 33, 68), (30, 100, 33, 118))
+    )
     assert not unplaced
     assert [round(w.box.y0, -1) for w in words if w.text == "1"] == [50, 100]
 
 
 def test_number_cut_in_two_by_the_detector_is_joined():
-    lines = [line("garlic pepper beef", 60, 50), line("6", 450, 50), line("9500", 461, 50), line("coconut jelly cup", 60, 100), line("14,000", 450, 100)]
+    lines = [
+        line("garlic pepper beef", 60, 50),
+        line("6", 450, 50),
+        line("9500", 461, 50),
+        line("coconut jelly cup", 60, 100),
+        line("14,000", 450, 100),
+    ]
     words, unplaced = align("garlic pepper beef\n\n1\n\n69,500\n\ncoconut jelly cup\n\n14,000", lines)
     assert unplaced == ["1"]
     price = next(w for w in words if w.text == "69,500")
@@ -208,7 +253,7 @@ def test_whole_row_nobody_read_takes_the_only_missing_text():
 
 def test_short_word_is_not_matched_to_a_lookalike_far_from_its_neighbours():
     found = [line("read every long question", 10, 10), line("carefully before answering", 10, 40), line("or", 10, 400)]
-    words, unplaced = align("read every long question or carefully before answering", found)
+    words, _unplaced = align("read every long question or carefully before answering", found)
     assert "or" not in [w.text for w in words] or next(w for w in words if w.text == "or").box.y0 < 100
 
 
@@ -219,7 +264,12 @@ def test_short_word_beside_its_neighbour_is_kept():
 
 
 def test_field_is_kept_when_the_one_before_it_runs_further_down():
-    found = [line("first field long words", 10, 0), line("second line of field", 10, 100), line("1", 450, 5), line("third field long words", 10, 130)]
+    found = [
+        line("first field long words", 10, 0),
+        line("second line of field", 10, 100),
+        line("1", 450, 5),
+        line("third field long words", 10, 130),
+    ]
     _, unplaced = align("first field long words\nsecond line of field\n\n1\n\nthird field long words", found)
     assert not unplaced
 
@@ -245,15 +295,17 @@ def test_letters_the_box_finder_missed_stay_in_the_word():
 
 
 def test_a_missing_colon_does_not_lose_the_position():
-    rough = Line(words=[
-        Word(text="zzqx", box=Box(x0=20, y0=20, x1=200, y1=40)),
-        Word(text="know", box=Box(x0=220, y0=20, x1=268, y1=40)),
-        Word(text="qqjjvvww", box=Box(x0=300, y0=20, x1=560, y1=40)),
-    ], box=Box(x0=20, y0=20, x1=560, y1=40))
+    rough = Line(
+        words=[
+            Word(text="zzqx", box=Box(x0=20, y0=20, x1=200, y1=40)),
+            Word(text="know", box=Box(x0=220, y0=20, x1=268, y1=40)),
+            Word(text="qqjjvvww", box=Box(x0=300, y0=20, x1=560, y1=40)),
+        ],
+        box=Box(x0=20, y0=20, x1=560, y1=40),
+    )
     words, _ = align("to know: abcdefghi", [rough])
     placed = next(w for w in words if w.text == "know:")
     assert abs(placed.box.x0 - 220) < 25
-
 
 
 def test_a_word_box_wider_than_its_line_is_brought_back():

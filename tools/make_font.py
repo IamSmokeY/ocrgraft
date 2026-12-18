@@ -1,4 +1,5 @@
 """Regenerate the blank font used for the invisible text layer: uv run --with fonttools python tools/make_font.py"""
+
 from pathlib import Path
 
 from fontTools.fontBuilder import FontBuilder
