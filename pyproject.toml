@@ -1,0 +1,58 @@
+[project]
+name = "ocrgraft"
+version = "0.1.0"
+description = "Graft accurate OCR text back onto the scan it came from"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["ocr", "pdf", "searchable-pdf", "text-layer", "vlm", "handwriting"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Text Processing",
+]
+authors = [
+    { name = "IamSmokeY", email = "msdarshankirthic@gmail.com" }
+]
+requires-python = ">=3.10"
+dependencies = [
+    "httpx>=0.25",
+    "numpy>=1.26",
+    "onnxruntime>=1.17",
+    "opencv-python-headless>=4.8",
+    "pikepdf>=8.7",
+    "pillow>=10.1",
+    "pydantic>=2.5",
+    "pylatexenc>=2.10",
+    "pypdfium2>=5.0",
+    "rapidfuzz>=3.5",
+    "rapidocr>=3.10,<4",
+]
+
+[project.urls]
+Repository = "https://github.com/IamSmokeY/ocrgraft"
+Issues = "https://github.com/IamSmokeY/ocrgraft/issues"
+
+[project.scripts]
+ocrgraft = "ocrgraft.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "matplotlib>=3.8",
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

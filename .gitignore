@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+bench/out/
+bench/data/
+dist/
+.DS_Store
+/internal/
+/.claude/
+.env
