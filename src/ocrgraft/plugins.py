@@ -1,4 +1,5 @@
 """The two swappable parts. Any plain function with the right shape is a plugin."""
+
 from collections.abc import Callable
 
 from PIL.Image import Image
@@ -14,4 +15,6 @@ give it the attribute `gives_boxes = True` and the Locator is not run."""
 Locator = Callable[[Image], list[Line]]
 """Finds lines and words with boxes. Its text may be rough: it is only used to match against the Reader's text.
 
-It may also have a method `turn(image, lines)` that says how far the page is turned (0, 90, 180 or 270), for sideways scans."""
+It may also have a method `turn(image, lines)` that says how far the page is turned (0, 90, 180 or 270), for sideways
+scans.
+"""

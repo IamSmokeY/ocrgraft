@@ -1,4 +1,5 @@
 """Matching the page as a whole."""
+
 import pytest
 
 from ocrgraft import Box, Line, Word, align
@@ -19,8 +20,16 @@ def spots(words, text):
 
 def test_misread_amounts_keep_their_own_lines():
     text = "XXL Crispy\n\n40,000\n\nTotal\n\n40,000\n\nCash\n\n100,000\n\nChange :\n\n60,000"
-    found = [line("XXL Crispy", 0, 0), line("40:000", 300, 0), line("Total", 0, 80), line("40:000", 300, 80),
-             line("Cash", 0, 120), line("100.000", 300, 120), line("Change :", 0, 160), line("60.000", 300, 160)]
+    found = [
+        line("XXL Crispy", 0, 0),
+        line("40:000", 300, 0),
+        line("Total", 0, 80),
+        line("40:000", 300, 80),
+        line("Cash", 0, 120),
+        line("100.000", 300, 120),
+        line("Change :", 0, 160),
+        line("60.000", 300, 160),
+    ]
     words, unplaced = align(text, found, whole_page=True)
     assert not unplaced
     assert spots(words, "40,000") == [(300, 0), (300, 80)] and spots(words, "100,000") == [(300, 120)]
@@ -28,8 +37,18 @@ def test_misread_amounts_keep_their_own_lines():
 
 def test_copies_of_a_label_go_where_their_neighbours_are():
     text = "Application\n\nName\n\nJane\n\nID\n\n17\n\nName\n\nID\n\n71\n\nAddress\n\nOak Road"
-    found = [line("Application", 0, 0), line("Name", 0, 40), line("Jarie", 100, 40), line("ID", 250, 40), line("17", 330, 40),
-             line("Name", 0, 80), line("ID", 250, 80), line("71", 330, 80), line("Address", 0, 120), line("Oak Road", 100, 120)]
+    found = [
+        line("Application", 0, 0),
+        line("Name", 0, 40),
+        line("Jarie", 100, 40),
+        line("ID", 250, 40),
+        line("17", 330, 40),
+        line("Name", 0, 80),
+        line("ID", 250, 80),
+        line("71", 330, 80),
+        line("Address", 0, 120),
+        line("Oak Road", 100, 120),
+    ]
     words, unplaced = align(text, found, whole_page=True)
     assert not unplaced
     assert spots(words, "Name") == [(0, 40), (0, 80)] and spots(words, "ID") == [(250, 40), (250, 80)]
@@ -38,16 +57,41 @@ def test_copies_of_a_label_go_where_their_neighbours_are():
 
 def test_line_is_cut_into_pieces_from_separate_fields_in_any_order():
     text = "Cash\n\n100,000\n\nChange :\n\n60,000\n\nPay\n\nThank you for coming"
-    found = [line("Pay Cash 100.000", 0, 0), line("Change :", 50, 40), line("60,000", 200, 40), line("Thank you for coming", 0, 80)]
+    found = [
+        line("Pay Cash 100.000", 0, 0),
+        line("Change :", 50, 40),
+        line("60,000", 200, 40),
+        line("Thank you for coming", 0, 80),
+    ]
     words, unplaced = align(text, found, whole_page=True)
     assert not unplaced
-    assert spots(words, "Pay") == [(0, 0)] and spots(words, "Cash") == [(40, 0)] and spots(words, "100,000") == [(90, 0)]
+    assert (
+        spots(words, "Pay") == [(0, 0)] and spots(words, "Cash") == [(40, 0)] and spots(words, "100,000") == [(90, 0)]
+    )
 
 
 RIGHT = {
-    "prose": ("the quick brown fox jumps\nover the lazy dog and the cat", [("the quick brovn fox jumps", 0, 0), ("over the lazy dog and the cat", 0, 30)]),
-    "table": ("1901\n\n120\n\n17\n\n0\n\n1902\n\n120\n\n12\n\n0", [(t, x * 120, y * 40) for y, row in enumerate(("1901 120 17 0", "1902 120 12 0")) for x, t in enumerate(row.split())]),
-    "columns": ("left column starts here\nand it goes on\nright column starts there\nand it goes on", [("left column starts here", 0, 0), ("and it goes on", 0, 30), ("right column starts there", 400, 0), ("and it goes on", 400, 30)]),
+    "prose": (
+        "the quick brown fox jumps\nover the lazy dog and the cat",
+        [("the quick brovn fox jumps", 0, 0), ("over the lazy dog and the cat", 0, 30)],
+    ),
+    "table": (
+        "1901\n\n120\n\n17\n\n0\n\n1902\n\n120\n\n12\n\n0",
+        [
+            (t, x * 120, y * 40)
+            for y, row in enumerate(("1901 120 17 0", "1902 120 12 0"))
+            for x, t in enumerate(row.split())
+        ],
+    ),
+    "columns": (
+        "left column starts here\nand it goes on\nright column starts there\nand it goes on",
+        [
+            ("left column starts here", 0, 0),
+            ("and it goes on", 0, 30),
+            ("right column starts there", 400, 0),
+            ("and it goes on", 400, 30),
+        ],
+    ),
 }
 
 

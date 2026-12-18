@@ -1,4 +1,5 @@
 """Write words into a PDF as invisible, selectable text."""
+
 import math
 from importlib.resources import files
 from itertools import groupby
@@ -74,16 +75,23 @@ def make_font(pdf: pikepdf.Pdf) -> pikepdf.Object:
 
 
 def _codes(text: str) -> bytes:
-    """The characters from left to right, as PDF expects them: Arabic and Hebrew are stored from their last letter to their first."""
+    """The characters from left to right, as PDF expects them: Arabic and Hebrew are stored from their last letter to
+    their first.
+    """
     if any(bidirectional(ch) in ("R", "AL") for ch in text):
         # Numbers and Latin letters inside the word still run left to right.
-        runs = [(forward, "".join(part)) for forward, part in groupby(text, key=lambda ch: bidirectional(ch) in ("L", "EN", "AN"))]
+        runs = [
+            (forward, "".join(part))
+            for forward, part in groupby(text, key=lambda ch: bidirectional(ch) in ("L", "EN", "AN"))
+        ]
         text = "".join(run if forward else run[::-1] for forward, run in reversed(runs))
     return text.encode("utf-16-be", "replace")
 
 
 def _balance(page: pikepdf.Page) -> tuple[int, int]:
-    """How many q to put before the page's content and how many Q after it, so that its graphics state cannot leak into ours."""
+    """How many q to put before the page's content and how many Q after it, so that its graphics state cannot leak into
+    ours.
+    """
     depth = lowest = 0
     try:
         for step in pikepdf.parse_content_stream(page, "q Q"):
@@ -143,7 +151,7 @@ def _baseline(line: list[Word], height: int) -> tuple[float, float, float]:
     ys = [height - (w.box.y0 + w.box.y1) / 2 for w in line]
     mean_x, mean_y = fmean(xs), fmean(ys)
     spread = sum((x - mean_x) ** 2 for x in xs)
-    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / spread if spread else 0.0
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=False)) / spread if spread else 0.0
     if abs(slope) > _MAX_SLOPE:
         slope = 0.0
     return size, math.atan(slope), mean_y - size / 2 - slope * mean_x
@@ -158,7 +166,8 @@ def _tilted(word: Word, height: int) -> str:
     drop = size / 2 - _DESCENT * size
     x = (box.x0 + box.x1) / 2 - length / 2 * cos + drop * sin
     y = height - (box.y0 + box.y1) / 2 - length / 2 * sin - drop * cos
-    return f"{size:.3f} Tf {stretch:.3f} Tz {cos:.5f} {sin:.5f} {-sin:.5f} {cos:.5f} {x:.3f} {y:.3f} Tm <{codes.hex()}0020> Tj"
+    place = f"{cos:.5f} {sin:.5f} {-sin:.5f} {cos:.5f} {x:.3f} {y:.3f}"
+    return f"{size:.3f} Tf {stretch:.3f} Tz {place} Tm <{codes.hex()}0020> Tj"
 
 
 def _turned(word: Word, height: int) -> str:

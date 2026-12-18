@@ -1,4 +1,5 @@
 """Built-in readers."""
+
 import base64
 import io
 import re
@@ -53,7 +54,9 @@ class OpenAIReader:
         )
         choice = reply["choices"][0]
         if choice.get("finish_reason") == "length":
-            raise RuntimeError(f"{self.model} hit max_tokens={self.max_tokens}; the page text is cut off. Raise max_tokens.")
+            raise RuntimeError(
+                f"{self.model} hit max_tokens={self.max_tokens}; the page text is cut off. Raise max_tokens."
+            )
         text = choice["message"]["content"] or ""
         if isinstance(text, list):  # some servers send the text in parts
             text = "".join(part.get("text", "") for part in text)

@@ -1,4 +1,5 @@
 """Scan in, searchable PDF out."""
+
 import io
 import math
 import os
@@ -29,7 +30,8 @@ GIVE_UP = 3  # failed pages in a row, so a dead server is not asked about every 
 def graft_image(image: Image.Image, reader: Reader | str, locator: Locator, fill: bool = True) -> Page:
     """Place the text of one page image. `reader` may also be the page's text itself.
 
-    With `fill`, clear writing that the text leaves out gets the box finder's own rough reading; such words are marked `filled`.
+    With `fill`, clear writing that the text leaves out gets the box finder's own rough reading; such words are marked
+    `filled`.
     """
     if isinstance(reader, str):
         result, found = reader, _find(image, locator)
@@ -57,7 +59,9 @@ def graft_image(image: Image.Image, reader: Reader | str, locator: Locator, fill
 
 
 def _upright(image: Image.Image, turn: int) -> Image.Image:
-    return image.transpose({90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}[turn])
+    return image.transpose(
+        {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}[turn]
+    )
 
 
 def _turn_word(word: Word, turn: int, width: int, height: int) -> None:
@@ -77,11 +81,18 @@ def _turn_word(word: Word, turn: int, width: int, height: int) -> None:
 
 
 def _find(image: Image.Image, locator: Locator) -> tuple[list[Line], Image.Image, Image.Image, float, float, int]:
-    """The lines on a copy of the page that is upright, level and a manageable size; also that copy, the one before levelling,
-    and the tilt, scale and turn that lead back to the page."""
+    """The lines on a copy of the page that is upright, level and a manageable size.
+
+    Also that copy, the one before levelling, and the tilt, scale and turn that lead back to the page.
+    """
     scale = min(MAX_SIDE / max(image.size), 1.0)
-    work = image if scale == 1 else image.resize((round(image.width * scale), round(image.height * scale)), Image.Resampling.LANCZOS)
-    # The built-in locator can take a quick look first, so that the careful reading is done only once, on the upright, level page.
+    work = (
+        image
+        if scale == 1
+        else image.resize((round(image.width * scale), round(image.height * scale)), Image.Resampling.LANCZOS)
+    )
+    # The built-in locator can take a quick look first,
+    # so that the careful reading is done only once, on the upright, level page.
     quick = hasattr(locator, "look")
     look = locator.look if quick else locator
     lines = look(work)
@@ -103,7 +114,9 @@ def _find(image: Image.Image, locator: Locator) -> tuple[list[Line], Image.Image
     return locator(level), level, work, tilt, scale, turn
 
 
-def _place(blocks: list[Block], lines: list[Line], level: Image.Image, work: Image.Image, tilt: float, scale: float, fill: bool) -> tuple[list[Word], list[str]]:
+def _place(
+    blocks: list[Block], lines: list[Line], level: Image.Image, work: Image.Image, tilt: float, scale: float, fill: bool
+) -> tuple[list[Word], list[str]]:
     """Align on the level copy of the page, then map the words back."""
     words, unplaced = align(blocks, lines, level)
     if fill:
@@ -134,9 +147,15 @@ def _paper(image: Image.Image) -> tuple[int, ...]:
 
 
 def _checked(result: object) -> str | list[Line]:
-    if isinstance(result, str) or isinstance(result, (list, tuple)) and all(isinstance(line, Line) for line in result):
+    if isinstance(result, str) or (
+        isinstance(result, (list, tuple)) and all(isinstance(line, Line) for line in result)
+    ):
         return result
-    kind = f"a list with {type(result[0]).__name__}" if isinstance(result, (list, tuple)) and result else type(result).__name__
+    kind = (
+        f"a list with {type(result[0]).__name__}"
+        if isinstance(result, (list, tuple)) and result
+        else type(result).__name__
+    )
     raise TypeError(f"The reader must return text or a list of Line, but returned {kind}.")
 
 
@@ -168,13 +187,14 @@ def graft(
     """Add an invisible text layer to a PDF or image and save it as `target`.
 
     `reader` is an OCR plugin, or a list with the text of each page if you already have it.
-    Pages that already contain text are left alone, except scans with only a short typed stamp. With `force` they are read too:
-    an older invisible layer is replaced, and visible text is not repeated.
+    Pages that already contain text are left alone, except scans with only a short typed stamp. With `force` they are
+    read too: an older invisible layer is replaced, and visible text is not repeated.
     `fill` adds the box finder's rough reading where the text leaves out clear writing.
     `on_page` is called with each page's report as soon as that page is done.
 
-    A page that fails does not stop the others: its report has `error` set and a warning is given. Running again on the result only
-    does the missing pages; with `force`, pages that already had text keep it if they fail or if nothing is read. If no page works, the error is raised and nothing is saved.
+    A page that fails does not stop the others: its report has `error` set and a warning is given. Running again on the
+    result only does the missing pages; with `force`, pages that already had text keep it if they fail or if nothing is
+    read. If no page works, the error is raised and nothing is saved.
     """
     source, target = Path(source), Path(target)
     if isinstance(reader, str):
@@ -190,7 +210,10 @@ def graft(
     reports: list[PageReport] = []
     failed: Exception | None = None
     in_a_row = 0
-    with pikepdf.open(io.BytesIO(data), password=password) as pdf, pdfium.PdfDocument(data, password=password or None) as rendered:
+    with (
+        pikepdf.open(io.BytesIO(data), password=password) as pdf,
+        pdfium.PdfDocument(data, password=password or None) as rendered,
+    ):
         if not callable(reader) and len(reader) != len(rendered):
             raise ValueError(f"Got text for {len(reader)} pages, but the document has {len(rendered)}.")
         font = None
@@ -224,7 +247,8 @@ def graft(
                 on_page(report)
         if failed and not any(report.page for report in reports):
             raise failed
-        unfinished = Path(target).with_name(Path(target).name + ".part")  # so a save that dies cannot damage a source it is replacing
+        # Save to a side file first, so that a save that dies cannot damage a source it is replacing.
+        unfinished = Path(target).with_name(Path(target).name + ".part")
         pdf.save(unfinished, encryption=pdf.is_encrypted)
         os.replace(unfinished, target)
     return reports

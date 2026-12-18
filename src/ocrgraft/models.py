@@ -1,4 +1,5 @@
 """Shared data models. All coordinates are page-image pixels, origin top-left."""
+
 import math
 from typing import Literal
 

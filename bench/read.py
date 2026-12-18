@@ -1,7 +1,10 @@
-"""Read the benchmark pages with an OCR model and keep its text: uv run python bench/read.py MODEL URL OUT.json [--prompt "Text Recognition:"]
+"""Read the benchmark pages with an OCR model and keep its text.
+
+Usage: uv run python bench/read.py MODEL URL OUT.json [--prompt "Text Recognition:"]
 
 Running it again only reads the pages that are missing from OUT.json.
 """
+
 import argparse
 import json
 import os

@@ -1,4 +1,5 @@
 """Whole documents: odd files, pages that already have text, and failures halfway."""
+
 import re
 
 import httpx
@@ -36,7 +37,13 @@ def blank(path, pages=1, content=b"", **save):
         for _ in range(pages):
             page = pdf.add_blank_page(page_size=(500, 700))
             page.Contents = pdf.make_stream(content)
-            page.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F=pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica)))
+            page.Resources = pikepdf.Dictionary(
+                Font=pikepdf.Dictionary(
+                    F=pikepdf.Dictionary(
+                        Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica
+                    )
+                )
+            )
         pdf.save(path, **save)
     return path
 
@@ -75,7 +82,11 @@ def test_a_scan_with_a_typed_stamp_is_still_read(tmp_path):
     Image.new("RGB", (1000, 1400), "white").save(graft_me, resolution=144)
     with pikepdf.open(graft_me, allow_overwriting_input=True) as pdf:
         page = pdf.pages[0]
-        page.add_resource(pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica), pikepdf.Name.Font, pikepdf.Name.F)
+        page.add_resource(
+            pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica),
+            pikepdf.Name.Font,
+            pikepdf.Name.F,
+        )
         page.contents_add(b"\nBT /F 12 Tf 200 30 Td (Page 3) Tj ET")
         pdf.save(graft_me)
     (report,) = graft(graft_me, tmp_path / "out.pdf", says("hello"), nothing)
@@ -144,7 +155,9 @@ def test_locked_files_open_with_the_password_and_stay_locked(tmp_path):
 def served(*replies):
     left = list(replies)
     reader = OpenAIReader("m", "http://test/v1")
-    reader._client = httpx.Client(base_url="http://test/v1/", transport=httpx.MockTransport(lambda _request: left.pop(0)))
+    reader._client = httpx.Client(
+        base_url="http://test/v1/", transport=httpx.MockTransport(lambda _request: left.pop(0))
+    )
     return reader
 
 
@@ -196,17 +209,27 @@ def test_force_keeps_the_old_text_when_nothing_is_read(tmp_path):
 def test_force_does_not_move_visible_text(tmp_path):
     def visible(path):
         items = pdfium.PdfDocument(path)[0].get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_TEXT])
-        return [edge for item in items if pdfium.raw.FPDFTextObj_GetTextRenderMode(item) == 0 for edge in item.get_bounds()]
+        return [
+            edge for item in items if pdfium.raw.FPDFTextObj_GetTextRenderMode(item) == 0 for edge in item.get_bounds()
+        ]
 
     content = b"BT /F 20 Tf 30 TL 100 400 Td 3 Tr (one) Tj 0 Tr (Seen) Tj 3 Tr (two) ' 0 Tr (Also) ' 3 Tr (gone) Tj ET"
     graft(blank(tmp_path / "in.pdf", content=content), tmp_path / "out.pdf", says("new"), nothing, force=True)
-    assert visible(tmp_path / "out.pdf") == pytest.approx(visible(tmp_path / "in.pdf")) and len(visible(tmp_path / "in.pdf")) == 8
+    assert (
+        visible(tmp_path / "out.pdf") == pytest.approx(visible(tmp_path / "in.pdf"))
+        and len(visible(tmp_path / "in.pdf")) == 8
+    )
     assert "gone" not in text_of(tmp_path / "out.pdf") and "two" not in text_of(tmp_path / "out.pdf")
 
 
 def test_force_replaces_an_old_layer_inside_a_form_on_that_page_only(tmp_path):
     with pikepdf.open(blank(tmp_path / "in.pdf", 2), allow_overwriting_input=True) as pdf:
-        form = pdf.make_stream(b"BT /F 20 Tf 3 Tr 100 300 Td (old) Tj ET", Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 500, 700])
+        form = pdf.make_stream(
+            b"BT /F 20 Tf 3 Tr 100 300 Td (old) Tj ET",
+            Type=pikepdf.Name.XObject,
+            Subtype=pikepdf.Name.Form,
+            BBox=[0, 0, 500, 700],
+        )
         form.Resources = pdf.pages[0].Resources
         for page in pdf.pages:
             page.add_resource(form, pikepdf.Name.XObject, pikepdf.Name.X)
@@ -231,7 +254,10 @@ def test_a_wrong_page_count_in_the_file_loses_no_page(tmp_path, count):
     assert text_of(tmp_path / "out.pdf", 2) == "hi"
 
 
-@pytest.mark.parametrize(("name", "content", "says"), [("note.docx", b"hello", "not a PDF or an image"), ("cut.png", None, "damaged"), ("empty.pdf", b"", "is empty")])
+@pytest.mark.parametrize(
+    ("name", "content", "says"),
+    [("note.docx", b"hello", "not a PDF or an image"), ("cut.png", None, "damaged"), ("empty.pdf", b"", "is empty")],
+)
 def test_a_file_that_cannot_be_read_says_why(tmp_path, name, content, says):
     if content is None:
         Image.new("RGB", (300, 300), "white").save(tmp_path / name)

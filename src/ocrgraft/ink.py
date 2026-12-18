@@ -1,4 +1,6 @@
 """Find the true edges of words by looking at the ink, instead of trusting a detector's boxes."""
+
+import itertools
 import math
 
 import cv2
@@ -96,7 +98,13 @@ def _profile(ink: np.ndarray, x0: int, x1: int, middle: float, slope: float, hei
 
 
 def split_line(
-    ink: np.ndarray, words: list[str], guess: list[tuple[float, float]], middle: float, slope: float, height: float, trust: float,
+    ink: np.ndarray,
+    words: list[str],
+    guess: list[tuple[float, float]],
+    middle: float,
+    slope: float,
+    height: float,
+    trust: float,
     solid: list[bool] | None = None,
 ) -> list[tuple[float, float]]:
     """Move guessed word extents onto the gaps in the ink.
@@ -116,7 +124,7 @@ def split_line(
         return guess
 
     edges = np.flatnonzero(np.diff(np.concatenate(([0], dark.astype(np.int8), [0]))))
-    runs = [(left + int(a), left + int(b)) for a, b in zip(edges[::2], edges[1::2])]
+    runs = [(left + int(a), left + int(b)) for a, b in zip(edges[::2], edges[1::2], strict=False)]
     # Ink beyond a word-sized gap outside the line belongs to something else, such as the next column.
     while len(runs) > 1 and runs[0][1] < guess[0][0] and runs[1][0] - runs[0][1] > height * 0.15:
         runs.pop(0)
@@ -129,14 +137,16 @@ def split_line(
     # A faint end can vanish from the profile, or the padding can include unrelated ink.
     if trust > 0:
         first, last = guess[0], guess[-1]
-        if (trust > 0.5 and start > first[1]) or (first[0] - start > EDGE * height and first[1] - first[0] > 0.25 * height):
+        if (trust > 0.5 and start > first[1]) or (
+            first[0] - start > EDGE * height and first[1] - first[0] > 0.25 * height
+        ):
             start = first[0]
         if (trust > 0.5 and end < last[0]) or (end - last[1] > EDGE * height and last[1] - last[0] > 0.25 * height):
             end = last[1]
         if start >= end:
             return guess
 
-    gaps = [(a[1], b[0]) for a, b in zip(runs, runs[1:]) if b[0] - a[1] >= max(height * 0.04, 2)]
+    gaps = [(a[1], b[0]) for a, b in itertools.pairwise(runs) if b[0] - a[1] >= max(height * 0.04, 2)]
     sizes = [sum(map(advance, word)) for word in words]
     unit = (end - start) / (sum(sizes) + 0.6 * (len(words) - 1))
 
@@ -150,7 +160,7 @@ def split_line(
         else:
             fixed.append(None)
     marks = [start, *(f for f in fixed if f is not None), end]
-    if any(after - before < 0.2 * height for before, after in zip(marks, marks[1:])):
+    if any(after - before < 0.2 * height for before, after in itertools.pairwise(marks)):
         fixed = [f if solid[j] and solid[j + 1] else None for j, f in enumerate(fixed)]
 
     # Expected boundary between word j and j+1: by detected position, or when that is unreliable by proportional width,
@@ -179,7 +189,9 @@ def split_line(
         for n, gap in enumerate(options):
             real = n < len(options) - 1
             off = ((gap[0] + gap[1]) / 2 - target) / height
-            local = (0.3 + 1.7 * trust) * off * off + (1.5 * (1 - min((gap[1] - gap[0]) / (0.22 * height), 1)) if real else 2.2)
+            local = (0.3 + 1.7 * trust) * off * off + (
+                1.5 * (1 - min((gap[1] - gap[0]) / (0.22 * height), 1)) if real else 2.2
+            )
             if fixed[j] is not None:
                 local += 4 * off * off
             best = (float("inf"), -1)
@@ -200,7 +212,11 @@ def split_line(
 
     def finish(entry: tuple[float, int, tuple[float, float]]) -> float:
         want = sizes[-1] * unit
-        return entry[0] + 1.5 * ((end - entry[2][1] - want) / max(want, height * 0.7)) ** 2 + (100 if entry[2][1] >= end else 0)
+        return (
+            entry[0]
+            + 1.5 * ((end - entry[2][1] - want) / max(want, height * 0.7)) ** 2
+            + (100 if entry[2][1] >= end else 0)
+        )
 
     chosen = []
     k = min(range(len(previous)), key=lambda n: finish(previous[n]))
@@ -210,12 +226,14 @@ def split_line(
     chosen.reverse()
     starts = [float(start)] + [g[1] for g in chosen]
     ends = [g[0] for g in chosen] + [float(end)]
-    if any(b <= a for a, b in zip(starts, ends)):
+    if any(b <= a for a, b in zip(starts, ends, strict=False)):
         return guess
-    return [(float(a), float(b)) for a, b in zip(starts, ends)]
+    return [(float(a), float(b)) for a, b in zip(starts, ends, strict=False)]
 
 
-def find_patches(ink: np.ndarray, x0: float, x1: float, box: Box, slope: float, height: float) -> list[tuple[float, float]]:
+def find_patches(
+    ink: np.ndarray, x0: float, x1: float, box: Box, slope: float, height: float
+) -> list[tuple[float, float]]:
     """Word-sized stretches of ink along a line between x0 and x1."""
     left, right = max(int(x0), 0), min(int(x1) + 1, ink.shape[1])
     if right - left < 3:
@@ -223,7 +241,7 @@ def find_patches(ink: np.ndarray, x0: float, x1: float, box: Box, slope: float, 
     dark = _profile(ink, left, right, (box.y0 + box.y1) / 2, slope, height)
     edges = np.flatnonzero(np.diff(np.concatenate(([0], dark.astype(np.int8), [0]))))
     patches: list[tuple[float, float]] = []
-    for a, b in zip(edges[::2], edges[1::2]):
+    for a, b in zip(edges[::2], edges[1::2], strict=False):
         if patches and left + a - patches[-1][1] < height * 0.25:
             patches[-1] = (patches[-1][0], float(left + b))
         else:
@@ -231,14 +249,16 @@ def find_patches(ink: np.ndarray, x0: float, x1: float, box: Box, slope: float, 
     return patches
 
 
-def fit_height(ink: np.ndarray, x0: float, x1: float, middle: float, height: float, text: str = "") -> tuple[float, float]:
+def fit_height(
+    ink: np.ndarray, x0: float, x1: float, middle: float, height: float, text: str = ""
+) -> tuple[float, float]:
     """Top and bottom of the writing between x0 and x1, on a line of the given middle and height.
 
     Starts at the middle of the line and grows while there is ink, then follows the word's own strokes to their
     ends. Strokes reaching in from the lines above and below stay out. Returns the full height if there is no ink.
     """
     full = (middle - height / 2, middle + height / 2)
-    left, right = max(int(x0), 0), min(int(math.ceil(x1)), ink.shape[1])
+    left, right = max(int(x0), 0), min(math.ceil(x1), ink.shape[1])
     top, bottom = max(int(middle - height), 0), min(int(middle + height) + 1, ink.shape[0])
     if right <= left or bottom - top < 5:
         return full
@@ -253,7 +273,9 @@ def fit_height(ink: np.ndarray, x0: float, x1: float, middle: float, height: flo
     core = band(CORE)
     found = np.flatnonzero(rows[core]) + core.start
     if not len(found):
-        return (float(top + inside[0] - PAD * height), float(top + inside[-1] + 1 + PAD * height)) if len(inside) else full
+        return (
+            (float(top + inside[0] - PAD * height), float(top + inside[-1] + 1 + PAD * height)) if len(inside) else full
+        )
     jump = max(int(height * JUMP), 1)  # over the gap under the dot of an i
     first, last = found[0], found[-1]
     while (above := np.flatnonzero(rows[max(first - jump, 0) : first])).size:
@@ -278,7 +300,7 @@ def trim_ends(ink: np.ndarray, x0: float, x1: float, middle: float, height: floa
 
     Letters have some height, and end above and below. An end where the text has a sign, such as a dash, is left alone.
     """
-    left, right = max(int(x0), 0), min(int(math.ceil(x1)), ink.shape[1])
+    left, right = max(int(x0), 0), min(math.ceil(x1), ink.shape[1])
     reach = max(int(height * STRAY), 2)
     near = ink[max(int(middle - height * NEAR), 0) : max(int(middle + height * NEAR) + 1, 0), left:right]
     if right - left <= reach or near.shape[0] < 5 or not text or not near.any():
@@ -309,9 +331,9 @@ def trim_ends(ink: np.ndarray, x0: float, x1: float, middle: float, height: floa
     columns = np.flatnonzero(used)
     start, end = columns[columns >= tall[0]][0], columns[columns < tall[-1] + reach][-1] + 1
     # Flat ink that joins the letters is the foot of an L or a long last stroke.
-    if _is_flat(text[0], text) or not ruled[0] and (start <= reach or used[:start].all()):
+    if _is_flat(text[0], text) or (not ruled[0] and (start <= reach or used[:start].all())):
         start = 0
-    if _is_flat(text[-1], text) or not ruled[1] and (len(used) - end <= reach or used[end:].all()):
+    if _is_flat(text[-1], text) or (not ruled[1] and (len(used) - end <= reach or used[end:].all())):
         end = len(used)
     if end - start < max(size, height * 0.2) * ROOM * sum(map(advance, text)):
         return x0, x1

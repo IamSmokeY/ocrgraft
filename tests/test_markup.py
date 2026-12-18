@@ -2,9 +2,12 @@ from ocrgraft.markup import drop_loop, parse
 
 
 def test_markup_is_dropped_but_printed_symbols_are_kept():
-    text = "## Head\n<|ref|>title<|/ref|><|det|>[[1,2,3,4]]<|/det|>\n| a | **b** |\n|---|---|\n5 * 3 < 20 & #1 [x](http://y) &amp;"
+    text = (
+        "## Head\n<|ref|>title<|/ref|><|det|>[[1,2,3,4]]<|/det|>\n"
+        "| a | **b** |\n|---|---|\n5 * 3 < 20 & #1 [x](http://y) &amp;"
+    )
     words = [token.text for block in parse(text) for token in block]
-    assert words == "Head a b 5 * 3 < 20 & #1 x &".split()
+    assert words == ["Head", "a", "b", "5", "*", "3", "<", "20", "&", "#1", "x", "&"]
 
 
 def test_formulas_become_one_readable_token_and_prices_are_left_alone():
@@ -18,7 +21,6 @@ def test_formulas_become_one_readable_token_and_prices_are_left_alone():
 def test_a_long_dashed_line_is_read_at_once():
     assert [t.text for block in parse("-" * 5000 + " Total") for t in block][-1] == "Total"
     assert [t.text for block in parse("| a | b |\n|:--|---:|\n| c | d |") for t in block] == list("abcd")
-
 
 
 def test_single_newline_is_soft():

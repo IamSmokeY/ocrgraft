@@ -1,4 +1,5 @@
 """Built-in locators."""
+
 import math
 import os
 from statistics import fmean
@@ -71,7 +72,9 @@ class RapidLocator:
         ink = find_ink(image)
         left = ink.copy()
         for line in lines:
-            left[max(int(line.box.y0), 0) : int(line.box.y1) + 1, max(int(line.box.x0), 0) : int(line.box.x1) + 1] = False
+            left[max(int(line.box.y0), 0) : int(line.box.y1) + 1, max(int(line.box.x0), 0) : int(line.box.x1) + 1] = (
+                False
+            )
         if left.sum() > 0.03 * ink.sum():
             # Some writing was missed, usually because it is faint: look again at an evenly lit copy,
             # with the lines we already have painted over so that they are not read twice.
@@ -89,18 +92,22 @@ class RapidLocator:
         if not lines:
             return 0
         long = [max(line.box.x1 - line.box.x0, line.box.y1 - line.box.y0) for line in lines]
-        sideways = sum(size for size, line in zip(long, lines) if _is_tall(line.box)) > 0.5 * sum(long)
+        sideways = sum(size for size, line in zip(long, lines, strict=False) if _is_tall(line.box)) > 0.5 * sum(long)
         if not sideways and fmean(line.score for line in lines) >= UPRIGHT:
             return 0
         ways = (90, 270) if sideways else (0, 180)
-        longest = sorted(zip(long, lines), key=lambda pair: -pair[0])
+        longest = sorted(zip(long, lines, strict=False), key=lambda pair: -pair[0])
         tries = [line.box for _, line in longest if _is_tall(line.box) == sideways][:PROBES]
         sure = {way: fmean(self._sureness(image, box, way) for box in tries) for way in ways}
         best = max(ways, key=sure.get)
         return best if sideways or sure[best] > sure[0] + MARGIN else 0
 
     def _sureness(self, image: Image, box: Box, way: int) -> float:
-        piece = image.convert("RGB").crop((int(box.x0), int(box.y0), math.ceil(box.x1), math.ceil(box.y1))).rotate(-way, expand=True)
+        piece = (
+            image.convert("RGB")
+            .crop((int(box.x0), int(box.y0), math.ceil(box.x1), math.ceil(box.y1)))
+            .rotate(-way, expand=True)
+        )
         result = self._engine(piece, use_det=False, use_cls=False, use_rec=True, return_word_box=False, text_score=0.0)
         return float(result.scores[0]) if result.scores else 0.0
 
@@ -118,7 +125,9 @@ class RapidLocator:
                 # Only so sure: the whole page may be upside down, which `turn` finds out.
                 found = [line.model_copy(update={"score": min(line.score, UPSIDE_DOWN)}) for line in turned]
             else:
-                found = [line for line in found if not _is_tall(line.box)] + [line for line in turned if _is_tall(line.box)]
+                found = [line for line in found if not _is_tall(line.box)] + [
+                    line for line in turned if _is_tall(line.box)
+                ]
         return [line for line in found if line.score >= MIN_SCORE]
 
     def _lines(self, page: Image, turn: bool) -> list[Line]:
@@ -127,11 +136,15 @@ class RapidLocator:
         if result.boxes is None:
             return []
         lines = []
-        for quad, text, score, words in zip(result.boxes, result.txts, result.scores, result.word_results):
+        for quad, text, score, words in zip(
+            result.boxes, result.txts, result.scores, result.word_results, strict=False
+        ):
             box = _bounds(quad)
             found = [Word(text=w[0], box=_bounds(w[2])) for w in words if w[0].strip() and w[2] is not None]
             found = found or [Word(text=text, box=box)]
             angle = _direction(found, box, text)
             words = [w.model_copy(update={"angle": angle}) for w in found]
-            lines.append(Line(words=words, box=box, angle=angle, tilt=0.0 if angle else _tilt(quad), score=float(score)))
+            lines.append(
+                Line(words=words, box=box, angle=angle, tilt=0.0 if angle else _tilt(quad), score=float(score))
+            )
         return lines
