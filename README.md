@@ -49,6 +49,14 @@ Set `OCRGRAFT_API_KEY` if the server needs a key.
 
 **Good to know:** where the text leaves out clear writing, ocrgraft adds the box finder's own rough reading. Use `--no-fill` (or `fill=False`) if you only want your own text in the PDF.
 
+**Need ALTO XML?** Add `--alto` to also save the placed words and their boxes as [ALTO 4.2](https://www.loc.gov/standards/alto/), the format libraries and archives use (experimental):
+
+```bash
+ocrgraft scan.pdf searchable.pdf --text page1.md page2.md --alto scan.alto.xml
+```
+
+In Python, `to_alto(graft(...), "scan.pdf")` returns the same XML as a string.
+
 ## Which OCR models?
 
 Any model or service that returns text, Markdown, HTML tables or LaTeX.
@@ -119,6 +127,7 @@ ocrgraft's own work is small next to that. On a MacBook, finding the boxes takes
 - **Pages that already have text are skipped**, except scans with just a short typed stamp. `--force` redoes them and replaces an old invisible layer.
 - **Input is a PDF or an image**: JPG, PNG, TIFF (multi-page too), WebP, BMP, GIF and the other formats Pillow opens. HEIC photos, Word files and SVGs need saving as PDF, JPG or PNG first.
 - **Images become PDF pages** at 200 dpi (`--dpi`) and are saved as high-quality JPEG. The pictures inside existing PDFs are not touched.
+- **ALTO export is experimental.** Lines and blocks are grouped by simple rules of place and size, not by a layout model, so on a busy page a block is often a single line and is not an article. Words that found no place on the page are left out, and on dense small print such as old newspapers that can be many. Positions are in pixels of the page as ocrgraft read it (a PDF page at `--dpi`, 200 by default). Each run writes the whole file again, with only the pages it did: a page that was skipped or failed is empty in it, so after a failed page run the original scan again to get a complete file. The file is plain text, also for a locked PDF.
 - For clean printed English, [OCRmyPDF](https://github.com/ocrmypdf/OCRmyPDF) needs no AI model and may be all you need.
 
 ## Plug in your own parts
