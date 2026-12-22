@@ -1,6 +1,6 @@
 [project]
 name = "ocrgraft"
-version = "0.1.1"
+version = "0.1.2"
 description = "Graft accurate OCR text back onto the scan it came from"
 readme = "README.md"
 license = "Apache-2.0"

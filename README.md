@@ -123,6 +123,7 @@ ocrgraft's own work is small next to that. On a MacBook, finding the boxes takes
 - **Latin-alphabet pages only for now.** Hindi, Tamil, Cyrillic, Korean and others get few or no words placed, because the built-in box finder can't read them. You can plug in your own.
 - **Reading mistakes stay in.** If the model misreads a word, the PDF has the wrong word. Check anything that matters.
 - **Endless repeats are cut:** if the text ends with the same thing 20 or more times in a row (and at least 200 characters of it), it is taken for a stuck model and kept once.
+- **Curled pages are flattened first**, such as a book that doesn't lie flat. This takes about twice as long on those pages, and a very slight curl is left as it is.
 - **Messy pages are harder:** notes at odd angles, labels inside figures and formulas are the most likely to be misplaced.
 - **Pages that already have text are skipped**, except scans with just a short typed stamp. `--force` redoes them and replaces an old invisible layer.
 - **Input is a PDF or an image**: JPG, PNG, TIFF (multi-page too), WebP, BMP, GIF and the other formats Pillow opens. HEIC photos, Word files and SVGs need saving as PDF, JPG or PNG first.

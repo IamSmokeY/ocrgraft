@@ -15,6 +15,7 @@ from PIL import Image
 
 from .align import align
 from .document import covered, drop_hidden_text, load, needs_text, typed_boxes
+from .flatten import Curl, find_curl
 from .markup import Block, parse
 from .models import Box, Line, Page, PageReport, Word
 from .plugins import Locator, Reader
@@ -80,10 +81,12 @@ def _turn_word(word: Word, turn: int, width: int, height: int) -> None:
     word.angle, word.tilt = (word.angle + turn) % 360, 0.0
 
 
-def _find(image: Image.Image, locator: Locator) -> tuple[list[Line], Image.Image, Image.Image, float, float, int]:
-    """The lines on a copy of the page that is upright, level and a manageable size.
+def _find(
+    image: Image.Image, locator: Locator
+) -> tuple[list[Line], Image.Image, Image.Image, Curl | None, float, float, int]:
+    """The lines on a copy of the page that is upright, level, flat and a manageable size.
 
-    Also that copy, the one before levelling, and the tilt, scale and turn that lead back to the page.
+    Also that copy, the one before levelling, and the curl, tilt, scale and turn that lead back to the page.
     """
     scale = min(MAX_SIDE / max(image.size), 1.0)
     work = (
@@ -108,23 +111,38 @@ def _find(image: Image.Image, locator: Locator) -> tuple[list[Line], Image.Image
         if half <= 0:
             tilt = value
             break
-    if not MIN_TILT <= abs(tilt) <= MAX_TILT:
-        return locator.finish(work, lines) if quick else lines, work, work, 0.0, scale, turn
-    level = work.rotate(-tilt, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=_paper(work))
-    return locator(level), level, work, tilt, scale, turn
+    level = work
+    if MIN_TILT <= abs(tilt) <= MAX_TILT:
+        level = work.rotate(-tilt, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=_paper(work))
+    else:
+        tilt = 0.0
+    curl = find_curl(level)
+    if curl:
+        level = curl.flatten(level)
+    elif level is work:
+        return locator.finish(work, lines) if quick else lines, work, work, None, 0.0, scale, turn
+    return locator(level), level, work, curl, tilt, scale, turn
 
 
 def _place(
-    blocks: list[Block], lines: list[Line], level: Image.Image, work: Image.Image, tilt: float, scale: float, fill: bool
+    blocks: list[Block],
+    lines: list[Line],
+    level: Image.Image,
+    work: Image.Image,
+    curl: Curl | None,
+    tilt: float,
+    scale: float,
+    fill: bool,
 ) -> tuple[list[Word], list[str]]:
-    """Align on the level copy of the page, then map the words back."""
+    """Align on the level, flat copy of the page, then map the words back."""
     words, unplaced = align(blocks, lines, level)
     if fill:
         words += fill_skipped(lines, words, level)
     cos, sin = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
 
     def back(box: Box, slant: float) -> Box:
-        dx, dy = (box.x0 + box.x1 - level.width) / 2, (box.y0 + box.y1 - level.height) / 2
+        x, y = (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
+        dx, dy = x - level.width / 2, y + (curl.at(x, y) if curl else 0.0) - level.height / 2
         x = (dx * cos + dy * sin + work.width / 2) / scale
         y = (-dx * sin + dy * cos + work.height / 2) / scale
         c, s = math.cos(math.radians(slant)), abs(math.sin(math.radians(slant)))
@@ -133,6 +151,10 @@ def _place(
         return Box(x0=x - half_w, y0=y - half_h, x1=x + half_w, y1=y + half_h)
 
     for word in words:
+        if curl and not word.angle:
+            # On a curled page the lines rise and fall along their length.
+            slope = curl.slope((word.box.x0 + word.box.x1) / 2, (word.box.y0 + word.box.y1) / 2)
+            word.tilt -= math.degrees(math.atan(slope))
         # Each line may slope a little differently from the page as a whole, as in photos.
         total = max(-MAX_SLANT, min(tilt + word.tilt, MAX_SLANT))
         word.tilt = total if abs(total) >= MIN_TILT else 0.0
