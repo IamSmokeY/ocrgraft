@@ -88,23 +88,23 @@ The test: if you select the spot where a word is, do you get that word?
 |---|---|
 | **GLM-OCR + ocrgraft** | **86.2%** |
 | MiniCPM-OCR + ocrgraft | 85.9% |
-| Azure + ocrgraft | 84.6%\* |
-| Amazon Textract + ocrgraft | 81.8%\* |
-| Google Vision + ocrgraft | 81.7%\* |
+| Azure + ocrgraft | 85.1% |
+| Google Vision + ocrgraft | 82.4% |
+| Amazon Textract + ocrgraft | 82.4% |
 | OCRmyPDF (Tesseract, its own positions) | 12.1% |
 
 The leads over MiniCPM-OCR and Azure are too small to call. We put every service's text through ocrgraft, because the [published cloud results](https://github.com/ScanPilot/handwriting-ocr-benchmark) have no word positions. So this compares the reading; the services' own word boxes were not tested.
-
-\* Measured with ocrgraft 0.1.1 and not yet run again. The other ocrgraft scores are from 0.1.2, which flattens curled pages first; that moved GLM-OCR on handwriting from 85.4% to 86.2%.
 
 **Receipts and photographed tables**, 40 pages each, never used for tuning:
 
 | Pages | GLM-OCR + ocrgraft | PaddleOCR-VL + ocrgraft | MiniCPM-OCR + ocrgraft | OCRmyPDF |
 |---|---|---|---|---|
-| Receipts | **95.4%** | 94.2%\* | 94.6%\* | 44.0% |
-| Tables | **93.1%** | 91.3%\* | 91.7%\* | 56.4% |
+| Receipts | **95.4%** | 94.2% | 94.4% | 44.0% |
+| Tables | **93.1%** | 91.7% | 92.5% | 56.4% |
 
 **Placing only**, 100 printed articles. Given Google's text without its positions, ocrgraft put 98.2%\* of words in the right place. Google's own boxes got 98.7%, so on clean print a service with built-in positions is still a little better. (One of these pages helped us fix sideways text.)
+
+\* Measured with ocrgraft 0.1.1. Every other ocrgraft score here is from 0.1.2.
 
 **Against paid OCR, on their benchmark.** Pulse scores word boxes on all 172 GNHK handwriting test pages (9,659 words): a word counts when its text matches exactly, capitals and punctuation included, and its box overlaps the label. We ran [their published scorer](https://github.com/Pulse-Software-Corp/caspian-ocr-mini/blob/main/benchmarks/metrics.py) on ocrgraft's output:
 
