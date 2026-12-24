@@ -88,23 +88,44 @@ The test: if you select the spot where a word is, do you get that word?
 |---|---|
 | **GLM-OCR + ocrgraft** | **86.2%** |
 | MiniCPM-OCR + ocrgraft | 85.9% |
-| Azure + ocrgraft | 84.6%\* |
-| Amazon Textract + ocrgraft | 81.8%\* |
-| Google Vision + ocrgraft | 81.7%\* |
+| Azure + ocrgraft | 85.1% |
+| Google Vision + ocrgraft | 82.4% |
+| Amazon Textract + ocrgraft | 82.4% |
 | OCRmyPDF (Tesseract, its own positions) | 12.1% |
 
 The leads over MiniCPM-OCR and Azure are too small to call. We put every service's text through ocrgraft, because the [published cloud results](https://github.com/ScanPilot/handwriting-ocr-benchmark) have no word positions. So this compares the reading; the services' own word boxes were not tested.
-
-\* Measured with ocrgraft 0.1.1 and not yet run again. The other ocrgraft scores are from 0.1.2, which flattens curled pages first; that moved GLM-OCR on handwriting from 85.4% to 86.2%.
 
 **Receipts and photographed tables**, 40 pages each, never used for tuning:
 
 | Pages | GLM-OCR + ocrgraft | PaddleOCR-VL + ocrgraft | MiniCPM-OCR + ocrgraft | OCRmyPDF |
 |---|---|---|---|---|
-| Receipts | **95.4%** | 94.2%\* | 94.6%\* | 44.0% |
-| Tables | **93.1%** | 91.3%\* | 91.7%\* | 56.4% |
+| Receipts | **95.4%** | 94.2% | 94.4% | 44.0% |
+| Tables | **93.1%** | 91.7% | 92.5% | 56.4% |
 
 **Placing only**, 100 printed articles. Given Google's text without its positions, ocrgraft put 98.2%\* of words in the right place. Google's own boxes got 98.7%, so on clean print a service with built-in positions is still a little better. (One of these pages helped us fix sideways text.)
+
+\* Measured with ocrgraft 0.1.1. Every other ocrgraft score here is from 0.1.2.
+
+**On Pulse's handwriting benchmark.** Pulse scores word boxes on all 172 GNHK handwriting test pages: a labelled word counts when a returned word has exactly its text, capitals and punctuation included, and overlaps its outline. We ran [their published scorer](https://github.com/Pulse-Software-Corp/caspian-ocr-mini/blob/3ac352a1d54fb1a0b4ff6dbf80114ac009997015/benchmarks/metrics.py) on ocrgraft's output:
+
+| System | Exact localized word recall |
+|---|---|
+| Pulse Ultra OCR | 79.1% |
+| Reducto R1 (Citations) | 77.1% |
+| **MiniCPM-OCR + ocrgraft** | **77.1%** |
+| **GLM-OCR + ocrgraft** | **76.0%** |
+| Extend Performance 2.5 | 75.7% |
+| Reducto R1-mini (Citations) | 73.7% |
+| LlamaParse v2 Fast | 38.0% |
+
+How to read this:
+
+- The other rows are some of the commercial services in [Pulse's own table](https://engineering.runpulse.com/ultra-ocr), read on 24 December 2026. We did not run them.
+- Reducto R1 and MiniCPM-OCR + ocrgraft both round to 77.1%: 77.11% and 77.07%.
+- Pulse counts 9,658 labelled words. Our reading of the same labels gives 9,659.
+- 80 of the 172 pages were seen while building ocrgraft. On the 92 that were not, GLM-OCR scores 76.1% and MiniCPM-OCR 76.4%.
+- Gap filling is on, as in normal use. About 80% of the words ocrgraft returns match a label.
+- Pulse's boxes are much tighter. At IoU of at least 0.75, exact word recall is 51.2% for Ultra OCR, 25.8% for MiniCPM-OCR + ocrgraft, 23.8% for Extend Performance 2.5 and 21.0% for Reducto R1 (Citations). ocrgraft's boxes here are upright rectangles, while the labels follow the tilt of the writing.
 
 The scoring code is in [`bench/`](https://github.com/IamSmokeY/ocrgraft/tree/main/bench).
 

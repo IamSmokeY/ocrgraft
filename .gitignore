@@ -6,5 +6,4 @@ bench/data/
 dist/
 .DS_Store
 /internal/
-/.claude/
 .env
