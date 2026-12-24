@@ -14,6 +14,13 @@ uv run python bench/read.py zai-org/GLM-OCR http://localhost:8000/v1 bench/out/g
 uv run python bench/score.py bench/out/glm.json
 ```
 
+To score word boxes the way Pulse does, on all 172 GNHK test pages, with the model texts kept in `gnhk/`:
+
+```bash
+uv run python bench/data.py handwriting
+uv run --with scipy python bench/localized.py
+```
+
 | File | What it does |
 |---|---|
 | `data.py` | Downloads the pages and their labels |
@@ -22,6 +29,8 @@ uv run python bench/score.py bench/out/glm.json
 | `run_ocrmypdf.py` | Runs OCRmyPDF on the same pages |
 | `score.py` | Scores any of these results |
 | `articles.py` | Compares Google's own word boxes with ours on printed articles |
+| `localized.py` | Scores word boxes on all GNHK test pages with Pulse's published scorer |
+| `gnhk/` | GLM-OCR's and MiniCPM-OCR's text for those 172 pages, read on a Colab T4 with the prompt "Text Recognition:" |
 | `pages.json` | The pages that are used |
 
 | Pages | Source | Licence |

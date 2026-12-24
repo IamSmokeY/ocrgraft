@@ -106,6 +106,20 @@ The leads over MiniCPM-OCR and Azure are too small to call. We put every service
 
 **Placing only**, 100 printed articles. Given Google's text without its positions, ocrgraft put 98.2%\* of words in the right place. Google's own boxes got 98.7%, so on clean print a service with built-in positions is still a little better. (One of these pages helped us fix sideways text.)
 
+**Against paid OCR, on their benchmark.** Pulse scores word boxes on all 172 GNHK handwriting test pages (9,659 words): a word counts when its text matches exactly, capitals and punctuation included, and its box overlaps the label. We ran [their published scorer](https://github.com/Pulse-Software-Corp/caspian-ocr-mini/blob/main/benchmarks/metrics.py) on ocrgraft's output:
+
+| System | Exact localized word recall |
+|---|---|
+| Pulse Ultra OCR (paid) | 79.1% |
+| **MiniCPM-OCR + ocrgraft** | **77.1%** |
+| Reducto R1 (paid) | 77.1% |
+| **GLM-OCR + ocrgraft** | **76.0%** |
+| Extend Performance 2.5 (paid) | 75.7% |
+| Reducto R1-mini (paid) | 73.7% |
+| LlamaParse v2 Fast (paid) | 38.0% |
+
+The paid rows are the numbers [Pulse published](https://engineering.runpulse.com/ultra-ocr) in December 2026; we did not run those systems. MiniCPM-OCR and Reducto R1 are tied: 77.07% and 77.11%. Pulse's boxes are much tighter than ours: when a box must overlap the label by 75%, Pulse reports 51.2% and ocrgraft gets 25.8%, next to 23.8% for Extend and 21.0% for Reducto.
+
 The scoring code is in [`bench/`](https://github.com/IamSmokeY/ocrgraft/tree/main/bench).
 
 ## Speed
