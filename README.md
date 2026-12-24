@@ -106,19 +106,26 @@ The leads over MiniCPM-OCR and Azure are too small to call. We put every service
 
 \* Measured with ocrgraft 0.1.1. Every other ocrgraft score here is from 0.1.2.
 
-**Against paid OCR, on their benchmark.** Pulse scores word boxes on all 172 GNHK handwriting test pages (9,659 words): a word counts when its text matches exactly, capitals and punctuation included, and its box overlaps the label. We ran [their published scorer](https://github.com/Pulse-Software-Corp/caspian-ocr-mini/blob/main/benchmarks/metrics.py) on ocrgraft's output:
+**On Pulse's handwriting benchmark.** Pulse scores word boxes on all 172 GNHK handwriting test pages: a labelled word counts when a returned word has exactly its text, capitals and punctuation included, and overlaps its outline. We ran [their published scorer](https://github.com/Pulse-Software-Corp/caspian-ocr-mini/blob/3ac352a1d54fb1a0b4ff6dbf80114ac009997015/benchmarks/metrics.py) on ocrgraft's output:
 
 | System | Exact localized word recall |
 |---|---|
-| Pulse Ultra OCR (paid) | 79.1% |
+| Pulse Ultra OCR | 79.1% |
+| Reducto R1 (Citations) | 77.1% |
 | **MiniCPM-OCR + ocrgraft** | **77.1%** |
-| Reducto R1 (paid) | 77.1% |
 | **GLM-OCR + ocrgraft** | **76.0%** |
-| Extend Performance 2.5 (paid) | 75.7% |
-| Reducto R1-mini (paid) | 73.7% |
-| LlamaParse v2 Fast (paid) | 38.0% |
+| Extend Performance 2.5 | 75.7% |
+| Reducto R1-mini (Citations) | 73.7% |
+| LlamaParse v2 Fast | 38.0% |
 
-The paid rows are the numbers [Pulse published](https://engineering.runpulse.com/ultra-ocr) in December 2026; we did not run those systems. MiniCPM-OCR and Reducto R1 are tied: 77.07% and 77.11%. Pulse's boxes are much tighter than ours: when a box must overlap the label by 75%, Pulse reports 51.2% and ocrgraft gets 25.8%, next to 23.8% for Extend and 21.0% for Reducto.
+How to read this:
+
+- The other rows are some of the commercial services in [Pulse's own table](https://engineering.runpulse.com/ultra-ocr), read on 24 December 2026. We did not run them.
+- Reducto R1 and MiniCPM-OCR + ocrgraft both round to 77.1%: 77.11% and 77.07%.
+- Pulse counts 9,658 labelled words. Our reading of the same labels gives 9,659.
+- 80 of the 172 pages were seen while building ocrgraft. On the 92 that were not, GLM-OCR scores 76.1% and MiniCPM-OCR 76.4%.
+- Gap filling is on, as in normal use. About 80% of the words ocrgraft returns match a label.
+- Pulse's boxes are much tighter. At IoU of at least 0.75, exact word recall is 51.2% for Ultra OCR, 25.8% for MiniCPM-OCR + ocrgraft, 23.8% for Extend Performance 2.5 and 21.0% for Reducto R1 (Citations). ocrgraft's boxes here are upright rectangles, while the labels follow the tilt of the writing.
 
 The scoring code is in [`bench/`](https://github.com/IamSmokeY/ocrgraft/tree/main/bench).
 

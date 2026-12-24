@@ -14,7 +14,7 @@ uv run python bench/read.py zai-org/GLM-OCR http://localhost:8000/v1 bench/out/g
 uv run python bench/score.py bench/out/glm.json
 ```
 
-To score word boxes the way Pulse does, on all 172 GNHK test pages, with the model texts kept in `gnhk/`:
+To score word boxes the way Pulse does, on all 172 GNHK test pages, with the model texts kept in `gnhk/`. This downloads [Pulse's scorer](https://github.com/Pulse-Software-Corp/caspian-ocr-mini/blob/3ac352a1d54fb1a0b4ff6dbf80114ac009997015/benchmarks/metrics.py) at that commit, checks its SHA-256 and runs it:
 
 ```bash
 uv run python bench/data.py handwriting
@@ -30,14 +30,16 @@ uv run --with scipy python bench/localized.py
 | `score.py` | Scores any of these results |
 | `articles.py` | Compares Google's own word boxes with ours on printed articles |
 | `localized.py` | Scores word boxes on all GNHK test pages with Pulse's published scorer |
-| `gnhk/` | GLM-OCR's and MiniCPM-OCR's text for those 172 pages, read on a Colab T4 with the prompt "Text Recognition:" |
+| `gnhk/` | GLM-OCR's and MiniCPM-OCR's text for those 172 pages |
 | `pages.json` | The pages that are used |
 
 | Pages | Source | Licence |
 |---|---|---|
-| 92 handwritten | [GNHK](https://www.goodnotes.com/gnhk) | CC BY 4.0 |
+| 92 handwritten, and all 172 test pages for `localized.py` | [GNHK](https://www.goodnotes.com/gnhk) | CC BY 4.0 |
 | 40 receipts | [CORD](https://github.com/clovaai/cord) | CC BY 4.0 |
 | 40 tables | [TabRecSet](https://doi.org/10.6084/m9.figshare.20647788) | CC BY-SA 4.0 |
 | 100 articles | [PubMed-OCR](https://huggingface.co/datasets/bevaya/pubmed-ocr) | per article |
 
-None of the handwriting, receipt and table pages were used for tuning.
+None of the 92 handwriting pages, the receipts or the tables were used for tuning. The other 80 GNHK test pages were seen while building ocrgraft, so `localized.py`, which uses all 172, is not a held-out test.
+
+The texts in `gnhk/` are what the two models read from the GNHK test pages (GNHK by A. W. C. Lee, J. Chung and M. Lee, GoodNotes, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Both were run with Transformers on a Colab T4, in half precision, with the prompt "Text Recognition:", no sampling and at most 4,096 new tokens: `zai-org/GLM-OCR` at revision `2e85a62` and `openbmb/MiniCPM-OCR-1.0` as it was on 24 December 2026.
