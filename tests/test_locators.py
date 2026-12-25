@@ -27,3 +27,22 @@ def test_badly_read_vertical_line_is_turned():
         result("COPY", 0.95, 20, 100) if use_cls else result("AdOO", 0.7, 20, 100)
     )
     assert locator(Image.new("RGB", (200, 160), "white"))[0].words[0].text == "COPY"
+
+
+def test_missed_writing_is_looked_for_on_a_smaller_copy():
+    seen = []
+
+    def engine(image, **_):
+        seen.append(image.size)
+        if len(seen) == 1:
+            return result("first", 0.9)
+        quad = np.array([[100, 500], [300, 500], [300, 520], [100, 520]], dtype=float)
+        return SimpleNamespace(boxes=[quad], txts=["faint"], scores=[0.9], word_results=[[("faint", 0.9, quad)]])
+
+    locator = RapidLocator.__new__(RapidLocator)
+    locator._engine = engine
+    page = Image.new("RGB", (1600, 2000), "white")
+    page.paste("black", (200, 1000, 600, 1040))
+    lines = locator(page)
+    assert seen == [(1600, 2000), (800, 1000)]
+    assert (lines[1].box.x0, lines[1].box.y0, lines[1].words[0].box.x1) == (200, 1000, 600)
