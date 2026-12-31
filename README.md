@@ -159,7 +159,7 @@ ocrgraft's own work is small next to that. On a MacBook, finding the boxes takes
 
 No base class, no registration, just functions:
 
-- **Reader**: page image in, text or Markdown out. If your engine already has word boxes, return a list of `Line`s and the matching is skipped.
+- **Reader**: page image in, text or Markdown out. If your engine already has word boxes, return a list of `Line`s and the matching is skipped. For sloping writing, set the line's `tilt` (degrees it rises to the right) and give each word the upright box around it.
 - **Locator** (box finder): page image in, list of `Line`s out. Pass it as `locator=`.
 - On the command line: `--reader package.module:name` and `--locator package.module:name`.
 

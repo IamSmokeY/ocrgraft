@@ -53,6 +53,7 @@ class Line(BaseModel):
     box: Box
     angle: Literal[0, 90, 270] = 0
     tilt: float = 0.0
+    """Degrees the line rises to the right. Its words' boxes are then the upright boxes around the tilted words."""
     score: float = 0.0
     """How sure the box finder is of its own reading, 0 to 1. Leave it at 0 if unknown."""
 

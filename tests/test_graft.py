@@ -90,3 +90,19 @@ def test_slanted_writing_gets_slanted_boxes(tmp_path, degrees):
         y = -dx * math.sin(angle) + dy * math.cos(angle) + turned.height / 2
         assert abs(word.tilt - degrees) < 2
         assert abs((word.box.x0 + word.box.x1) / 2 - x) < 15 and abs((word.box.y0 + word.box.y1) / 2 - y) < 20, word
+
+
+def test_a_tilted_word_beside_a_level_one_is_still_written_tilted(tmp_path):
+    def reader(_image) -> list[Line]:
+        level, tilted = Box(x0=10, y0=40, x1=295, y1=60), Box(x0=320, y0=35, x1=400, y1=65)
+        return [
+            Line(words=[Word(text="level", box=level)], box=level),
+            Line(words=[Word(text="tilted", box=tilted, tilt=4.0)], box=tilted),
+        ]
+
+    reader.gives_boxes = True
+    Image.new("RGB", SIZE, "white").save(tmp_path / "in.png")
+    graft(tmp_path / "in.png", tmp_path / "out.pdf", reader, no_locator)
+    with pikepdf.open(tmp_path / "out.pdf") as pdf:
+        layer = b"".join(part.read_bytes() for part in pdf.pages[0].Contents).decode("latin-1")
+    assert "0.99756 0.06976 -0.06976 0.99756" in layer
