@@ -196,7 +196,7 @@ def add_text_layer(page: pikepdf.Page, content: Page, font: pikepdf.Object, rota
         if line[0].angle:
             ops.append(f"{resource} {_turned(line[0], content.height)}")
             continue
-        if line[0].tilt:
+        if any(word.tilt for word in line):
             ops += [f"{resource} {_tilted(word, content.height)}" for word in line]
             continue
         size, slope, start = _baseline(line, content.height)

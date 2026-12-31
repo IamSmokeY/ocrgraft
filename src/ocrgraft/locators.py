@@ -17,6 +17,7 @@ PROBES = 10  # lines read both ways to see which way up the page is
 MARGIN = 0.05
 UPRIGHT = 0.9  # average confidence that needs no second look
 UPSIDE_DOWN = 0.6  # average confidence below which the page may be upside down
+MAX_REGIONS = 10000  # the engine's default of 1000 cuts the top off a dense page
 
 
 def _bounds(quad) -> Box:
@@ -40,6 +41,24 @@ def _direction(words: list[Word], box: Box, text: str) -> int:
     return 270 if words[-1].box.y0 > words[0].box.y0 else 90
 
 
+def _follows(line: Line, other: Line) -> bool:
+    """Whether `line` comes after `other` in reading order: row by row, each row from the left."""
+    a, b = line.box, other.box
+    shared = min(a.y1, b.y1) - max(a.y0, b.y0)
+    if shared >= 0.5 * min(a.y1 - a.y0, b.y1 - b.y0):
+        return a.x0 > b.x0
+    return a.y0 + a.y1 > b.y0 + b.y1
+
+
+def _put(lines: list[Line], extra: Line) -> None:
+    """Add a line that was found later at its place on the page. A vertical line belongs to no row and goes last."""
+    spot = len(lines)
+    if not extra.angle:
+        rows = [i for i, line in enumerate(lines) if not line.angle and _follows(extra, line)]
+        spot = rows[-1] + 1 if rows else 0
+    lines.insert(spot, extra)
+
+
 def _covered(a: Box, b: Box) -> float:
     """How much of the smaller box the two share."""
     shared = max(min(a.x1, b.x1) - max(a.x0, b.x0), 0) * max(min(a.y1, b.y1) - max(a.y0, b.y0), 0)
@@ -56,7 +75,11 @@ class RapidLocator:
 
         threads = threads or min(THREADS, os.cpu_count() or 1)
         self._engine = RapidOCR(
-            params={"Global.log_level": "error", "EngineConfig.onnxruntime.intra_op_num_threads": threads}
+            params={
+                "Global.log_level": "error",
+                "EngineConfig.onnxruntime.intra_op_num_threads": threads,
+                "Det.max_candidates": MAX_REGIONS,
+            }
         )
 
     def __call__(self, image: Image) -> list[Line]:
@@ -84,7 +107,7 @@ class RapidLocator:
                 paint.rectangle((line.box.x0, line.box.y0, line.box.x1, line.box.y1), fill=255)
             for extra in self._read(rest, whole=False):
                 if all(_covered(extra.box, line.box) < 0.3 for line in lines):
-                    lines.append(extra)
+                    _put(lines, extra)
         return lines
 
     def turn(self, image: Image, lines: list[Line]) -> int:

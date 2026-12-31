@@ -25,6 +25,7 @@ from .writer import add_text_layer, make_font
 MAX_SIDE = 2200
 MIN_TILT, MAX_TILT = 1.0, 35.0  # degrees
 MAX_SLANT = 40.0
+LONGEST = 150  # a word, or a line given as one word, is at most this many times as long as it is high
 GIVE_UP = 3  # failed pages in a row, so a dead server is not asked about every page
 
 
@@ -55,8 +56,29 @@ def graft_image(image: Image.Image, reader: Reader | str, locator: Locator, fill
             for word in words:
                 _turn_word(word, turn, image.width, image.height)
     else:
-        words, unplaced = [word for line in result for word in line.words], []
+        words, unplaced = [word for line in result for word in _sloped(line)], []
     return Page(width=image.width, height=image.height, words=words, unplaced=unplaced)
+
+
+def _sloped(line: Line) -> list[Word]:
+    """The words of a line from a reader that gives boxes. If only the line has a tilt, its words slope the same way."""
+    if line.angle or not MIN_TILT <= abs(line.tilt) <= MAX_SLANT:
+        return line.words
+    cos, sin = math.cos(math.radians(line.tilt)), abs(math.sin(math.radians(line.tilt)))
+
+    def holds(box: Box) -> bool:
+        # A box too flat for its tilt was not measured as the upright box around the word.
+        across, down = box.x1 - box.x0, box.y1 - box.y0
+        length, height = across * cos - down * sin, down * cos - across * sin
+        return length > 0 and height > length / LONGEST
+
+    free = [not word.tilt and not word.angle for word in line.words]
+    if not all(holds(word.box) for word, is_free in zip(line.words, free, strict=True) if is_free):
+        return line.words  # the boxes were measured some other way
+    return [
+        word.model_copy(update={"tilt": line.tilt}) if is_free else word
+        for word, is_free in zip(line.words, free, strict=True)
+    ]
 
 
 def _upright(image: Image.Image, turn: int) -> Image.Image:
